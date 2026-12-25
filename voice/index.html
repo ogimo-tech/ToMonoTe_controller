@@ -1,0 +1,267 @@
+<!DOCTYPE html><html lang="ja"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>とものて 録音</title><link rel="icon" href="data:,">
+<style>
+/* 色と形は、とものての画面 (data/std/www/style.css) と同じ。地の青だけ、別の画面だと分かるように変えてある */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font-family:-apple-system,'Helvetica Neue','Hiragino Sans',Arial,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#eef4ff;color:#333;line-height:1.5}
+h1{font-size:1.2em;text-align:center;margin:4px 0 12px}
+p{margin:8px 0}
+button,.btn{display:block;width:100%;min-height:44px;margin-top:10px;padding:10px 16px;font-size:1em;border:none;border-radius:6px;background:#4a90e2;color:#fff;cursor:pointer;text-decoration:none;text-align:center;font-family:inherit}
+button:active{background:#357abd}
+.big{min-height:88px;font-size:1.3em;font-weight:bold}
+.red{background:#c62828}
+.go{background:#2e8b32}
+.back{background:#707070}
+button:disabled{background:#bbb}
+input{min-height:44px;width:100%;min-width:0;padding:8px;font-size:16px;border-radius:6px;border:1px solid #aaa;background:#fff;color:#333;font-family:inherit}
+.row{display:flex;align-items:center;gap:8px;margin:14px 0 8px}
+.row label{width:9.5em;color:#555;flex-shrink:0}
+.note{color:#666;font-size:.9em}
+.mid{text-align:center}
+.time{text-align:center;font-size:2.4em;font-weight:bold;margin:6px 0}
+.level{height:22px;border-radius:11px;background:#d5dce8;overflow:hidden}
+.level i{display:block;height:100%;width:0;background:#2e8b32}
+.msg{text-align:center;min-height:1.6em;margin-top:12px;color:#666}
+.msg.bad{color:#b71c1c;font-weight:bold}
+.msg.good{color:#1b6e20;font-weight:bold}
+#done[hidden]~#save{display:none}
+@media(min-width:700px){body{max-width:640px;font-size:1.1em}}
+</style></head><body>
+<h1>とものて 録音</h1>
+<div id="start"><p>押してから、話してください。<span id="max">10</span> 秒で自動で止まります。</p>
+<button class="red big" id="rec">&#9679; 録音する</button>
+<p class="note">初めてのときは、マイクを使ってよいか聞かれます。「許可」を押してください。声は、インターネットには送りません。</p></div>
+<div id="ask" hidden><p class="time">お待ちください</p><p class="note mid">マイクを使ってよいか聞かれたら、「許可」を押してください。</p>
+<button class="back" id="quit">やめる</button></div>
+<div id="on" hidden><p class="time" id="time" role="timer"></p>
+<div id="meter"><div class="level"><i id="level"></i></div><p class="note mid">声の大きさ</p></div>
+<button class="big" id="stop">&#9632; 止める</button></div>
+<div id="done" hidden><p class="msg good" role="status" id="got"></p>
+<button id="hear">&#9654; この声を聞く</button>
+<div id="to" hidden><div class="row"><label for="num">とものての番号</label><input type="text" id="num" inputmode="url" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+<p class="note">Wi-Fi の名前「ToMonoTe-WiFi-」の後の 4 文字です。1 回入れれば覚えます。</p></div>
+<button class="go big" id="go">この声を使う</button>
+<button class="back" id="again">録り直す</button></div>
+<div class="msg" role="status" id="msg"></div>
+<a class="btn" id="save" hidden>声をファイルに保存する</a>
+<script id="parts">
+// 家の中のアドレスだけを通す。読み直した結果が打った文字と違うもの (192.168.1 → 192.168.0.1) も断る
+function homeOrigin(text) {
+  try { var o = new URL(text).origin; } catch (e) { return null; }
+  return /^http:\/\/(10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|127\.0\.0\.1|tomonote-[0-9a-f]{4}\.local)(:\d+)?$/.test(o)
+    && String(text).toLowerCase().indexOf(o) === 0 ? o : null;
+}
+function targetOf(text) {
+  var t = text.normalize('NFKC').replace(/。/g, '.').trim();
+  var m = /^(?:tomonote-(?:wifi-|ble-)?)?([0-9a-f]{4})$/i.exec(t);
+  return homeOrigin(m ? 'http://tomonote-' + m[1].toLowerCase() + '.local' : /^http:/i.test(t) ? t : 'http://' + t);
+}
+function labelOf(origin) {
+  var m = /^http:\/\/tomonote-(.{4})\.local$/.exec(origin);
+  return m ? m[1].toUpperCase() : origin.replace('http://', '');
+}
+function limitOf(text) { return Math.min(10, Math.max(1, parseFloat(text) || 10)); }
+function extOf(type) { return /webm/.test(type) ? 'webm' : /ogg/.test(type) ? 'ogg' : 'm4a'; }
+</script>
+<script>
+var query = new URLSearchParams(location.search), from = homeOrigin(query.get('from')), max = limitOf(query.get('max'));
+// now: 許可を待つ間と録音の最中、voice: 録れた声、job: 渡している途中
+var now = null, voice = null, job = null, shown = 0, player = new Audio();
+var MIC = {
+  NotAllowedError: 'マイクが許可されていません。アドレスの欄の左の印を押して、マイクを「許可」にしてから、もう一度押してください。それでも使えないときは、スマホの設定で、ブラウザーにマイクを許可してください。',
+  NotFoundError: 'マイクが見つかりません。マイクをつないでから、もう一度押すか、マイクのあるスマホで録ってください。',
+  NotSupportedError: 'このブラウザーでは録音できません。新しい Chrome か Safari で開いてください。録音アプリで録った声のファイルを、とものての画面で選ぶこともできます。'
+};
+
+function el(id) { return document.getElementById(id); }
+function say(text, kind) {
+  el('msg').textContent = text;
+  el('msg').className = 'msg' + (kind ? ' ' + kind : '');
+}
+function view(name) {
+  ['start', 'ask', 'on', 'done'].forEach(function (n) { el(n).hidden = n !== name; });
+  shown = Date.now();
+  var b = el(name).querySelector('button');
+  if (b) b.focus({ preventScroll: true });
+}
+// 続けて 2 回押したときや、自動で止まると同時に「止める」を押したときに、同じ所に出た次のボタンが押されないように
+document.addEventListener('click', function (e) {
+  if (Date.now() - shown > 500) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+// ---- 録音 ----
+function begin() {
+  drop();
+  player.pause();
+  say('');
+  if (!navigator.mediaDevices || !window.MediaRecorder) return back(MIC.NotSupportedError);
+  var r = now = { parts: [] };
+  // 音の大きさを見る部品は、押したその時に作らないと動かない
+  try { r.sound = new (window.AudioContext || window.webkitAudioContext)(); r.sound.resume(); } catch (e) {}
+  view('ask');
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    r.stream = stream;
+    if (now !== r) return release(r);
+    if (document.hidden) throw new Error('hidden');
+    record(r);
+  }).catch(function (e) {
+    release(r);
+    if (now !== r) return;
+    now = null;
+    back(MIC[e.name] || 'マイクを使えませんでした。電話や、マイクを使うほかのアプリを終わらせてから、もう一度押してください。');
+  });
+}
+// 許可を待つのをやめる。後から許可されたら、上の now !== r で、すぐにマイクを放す
+function quit() {
+  release(now);
+  now = null;
+  view(voice ? 'done' : 'start');
+}
+function record(r) {
+  var track = r.stream.getAudioTracks()[0];
+  r.rec = new MediaRecorder(r.stream);
+  r.rec.ondataavailable = function (e) { r.parts.push(e.data); };
+  r.rec.onstop = function () { if (now === r) { stop(); finish(r); } };
+  // iPhone の電話は、終わりではなく「音なし」で知らされる
+  r.rec.onerror = track.onended = track.onmute = stop;
+  r.rec.start();
+  r.at = Date.now();
+  r.limit = setTimeout(stop, max * 1000);
+  r.look = levelOf(r);
+  r.tick = setInterval(function () { draw(r); }, 50);
+  draw(r);
+  view('on');
+}
+function passed(r) { return Math.min(max, (Date.now() - r.at) / 1000); }
+// 今の声の大きさ (0〜100)。分からなければ -1
+function levelOf(r) {
+  try {
+    var a = r.sound.createAnalyser(), x = new Uint8Array(a.fftSize);
+    r.sound.createMediaStreamSource(r.stream).connect(a);
+    r.sound.resume();
+    return function () {
+      if (r.sound.state !== 'running') return -1;
+      a.getByteTimeDomainData(x);
+      var sum = 0;
+      for (var i = 0; i < x.length; i++) sum += (x[i] - 128) * (x[i] - 128);
+      return Math.min(100, Math.sqrt(Math.sqrt(sum / x.length) / 128) * 180);
+    };
+  } catch (e) { return function () { return -1; }; }
+}
+function draw(r) {
+  var n = r.look();
+  el('time').textContent = passed(r).toFixed(1) + ' 秒';
+  // 動かない棒は、声が入っていないように見える
+  el('meter').style.visibility = n < 0 ? 'hidden' : '';
+  el('level').style.width = Math.max(0, n) + '%';
+}
+function stop() {
+  var r = now;
+  if (!r || !r.at || r.seconds !== undefined) return;
+  r.seconds = passed(r);
+  if (r.rec.state !== 'inactive') r.rec.stop();
+  release(r);
+  // 止めた知らせが来ないブラウザーでも、画面が止まったままにならないように
+  setTimeout(function () { finish(r); }, 3000);
+}
+function release(r) {
+  clearTimeout(r.limit);
+  clearInterval(r.tick);
+  if (r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); });
+  if (r.sound && r.sound.state !== 'closed') r.sound.close();
+}
+function finish(r) {
+  if (now !== r) return;
+  now = null;
+  // 止めた後の mimeType は、空に戻るブラウザーがある
+  var type = r.parts.map(function (p) { return p.type; }).filter(Boolean)[0] || r.rec.mimeType || 'audio/mp4', blob = new Blob(r.parts, { type: type });
+  if (!blob.size || r.seconds < 0.3) return back('短くて、録れませんでした。もう一度押してください。');
+  if (voice) URL.revokeObjectURL(voice.url);
+  voice = { blob: blob, type: type, url: URL.createObjectURL(blob) };
+  player.src = el('save').href = voice.url;
+  el('save').download = 'tomonote-koe.' + extOf(type);
+  el('save').hidden = true;
+  view('done');
+  el('got').textContent = r.seconds.toFixed(1) + ' 秒 録れました';
+}
+function back(why) {
+  view(voice ? 'done' : 'start');
+  say(why + (voice ? '前に録った声は、残っています。' : ''), 'bad');
+}
+function hear() {
+  player.currentTime = 0;
+  player.play().catch(function (e) { if (e.name !== 'AbortError') say('この声は、鳴らせませんでした。録り直してください。', 'bad'); });
+}
+
+// ---- 渡す ----
+var LOST = 'スマホが、とものてと同じ Wi-Fi につながっているか確かめてください';
+var GONE = '前の画面がなくなっています。声をファイルに保存して、とものての画面で、そのファイルを選んでください。';
+var SHUT = 'とものての画面を開けませんでした。ブラウザーが、新しい画面を止めているかもしれません。もう一度押してください。';
+var MOVED = '。前の画面が「新しく作る」でなくなっていたら、声をファイルに保存して、「新しく作る」でそのファイルを選んでください。';
+var NUMBER = '。番号でつながらないときは、192.168.1.23 のようなアドレスを入れてください。とものての「そのほかの設定」の「家の Wi-Fi」に出ています。';
+function give() {
+  var to = from || targetOf(el('num').value);
+  if (!to) {
+    say('番号は、「ToMonoTe-WiFi-」の後の 4 文字を入れてください。', 'bad');
+    return el('num').focus();
+  }
+  drop();
+  var w = from ? window.opener : window.open(to + '/make#rec', '_blank');
+  if (!w || w.closed) return fail(from ? GONE : SHUT);
+  job = { to: to, win: w, timer: setTimeout(function () { fail(LOST + (from ? MOVED : NUMBER)); }, from ? 10000 : 15000) };
+  el('go').disabled = true;
+  say(from ? '渡しています...' : 'とものての画面を開いています...');
+  if (from) post();
+}
+function post() {
+  var j = job;
+  voice.blob.arrayBuffer().then(function (bytes) {
+    if (job !== j) return;
+    j.sent = true;
+    j.win.postMessage({ tomonote: 'voice', bytes: bytes, type: voice.type }, j.to);
+  });
+}
+function drop() {
+  if (job) clearTimeout(job.timer);
+  job = null;
+  el('go').disabled = false;
+}
+// job は残す。遅れて届いたら、「渡しました」に直す
+function fail(why) {
+  el('go').disabled = false;
+  el('save').hidden = false;
+  say('渡せませんでした。' + why, 'bad');
+  el('save').scrollIntoView({ block: 'nearest' });
+}
+window.addEventListener('message', function (e) {
+  // 前に渡した窓が、読み直されたり、後から返事をしたりすることがある
+  if (!job || e.origin !== job.to || e.source !== job.win || !e.data) return;
+  if (e.data.tomonote === 'ready') post();
+  // 声を送る前に来たものは、前の受け渡しへの返事
+  if (e.data.tomonote === 'got' && job.sent) {
+    try { localStorage.setItem('tomonote-to', job.to); } catch (x) {}
+    drop();
+    el('save').hidden = true;
+    say(from ? '渡しました。前の画面に戻ってください' : '渡しました', 'good');
+    if (from) window.close();
+  }
+});
+
+el('rec').onclick = el('again').onclick = begin;
+el('quit').onclick = quit;
+el('stop').onclick = stop;
+el('hear').onclick = hear;
+el('go').onclick = give;
+document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); });
+window.addEventListener('pagehide', stop);
+el('max').textContent = +max.toFixed(1);
+if (!from) {
+  el('to').hidden = false;
+  el('go').textContent = 'とものてへ送る';
+  try { el('num').value = labelOf(homeOrigin(localStorage.getItem('tomonote-to')) || ''); } catch (e) {}
+}
+</script></body></html>
