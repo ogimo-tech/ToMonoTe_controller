@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="ja"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>合成音声の試験</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:560px;padding:16px;font:17px/1.6 system-ui,sans-serif;color:#223;background:#eef4ff}
+h1{font-size:1.3em;margin:0 0 8px;color:#1a4a8a}
+h2{font-size:1.05em;margin:24px 0 8px}
+button,textarea{font:inherit;width:100%;border-radius:10px}
+button{min-height:52px;padding:8px 12px;border:0;background:#1a4a8a;color:#fff;font-weight:bold}
+button:disabled{background:#8a97ab}
+textarea{min-height:84px;padding:10px;border:1px solid #8a97ab;background:#fff;color:#223}
+.voices{display:flex;gap:8px;margin:12px 0}
+.voices label{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;background:#fff;border:1px solid #8a97ab;border-radius:10px}
+#result{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:12px;font:inherit;font-size:.9em;background:#fff;border-radius:10px}
+audio{width:100%;margin-top:12px}
+small{color:#456}
+small a{display:inline-block;padding:12px 0}
+</style></head><body>
+<h1>合成音声の試験</h1>
+<p>このスマホの中だけで、文字を声にします。初めに約 10MB を読み込みます。</p>
+<button id="load">① 準備する</button>
+<h2>② 文字を打って、声にする</h2>
+<textarea id="text" maxlength="80" aria-label="声にする文字">いっしょに遊ぼう。</textarea>
+<div class="voices"><label><input type="radio" name="v" value="mio" checked> mio</label><label><input type="radio" name="v" value="yamato"> yamato</label></div>
+<button id="speak" disabled>声にする</button>
+<audio id="player" controls hidden></audio>
+<h2>③ 結果</h2>
+<pre id="result" role="status">「準備する」を押してください</pre>
+<p><small>声の部品: chibi-tts / chibi-yomi / chibi-runtime（Apache-2.0、<a href="LICENSE.txt">利用条件</a>）</small></p>
+<script>
+const $ = (id) => document.getElementById(id), lines = [];
+let worker, old;
+const sec = (ms) => (ms / 1000).toFixed(2) + ' 秒';
+const say = (line) => { lines.push(line); $('result').textContent = lines.slice(-8).join('\n'); };
+function wav(audio, rate) {
+  const v = new DataView(new ArrayBuffer(44 + audio.length * 2));
+  const word = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  word(0, 'RIFF'); v.setUint32(4, 36 + audio.length * 2, true); word(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); word(36, 'data'); v.setUint32(40, audio.length * 2, true);
+  audio.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
+  return new Blob([v.buffer], { type: 'audio/wav' });
+}
+function failed(why) {
+  say('できませんでした: ' + why);
+  $('load').disabled = false;
+  $('speak').disabled = true;
+  worker?.terminate();
+  worker = null;
+}
+$('load').onclick = () => {
+  $('load').disabled = true;
+  say('準備しています…');
+  try { worker = new Worker('worker.mjs', { type: 'module' }); } catch (e) { return failed(e.message); }
+  worker.onerror = (e) => failed(e.message || '声を作る部品が始まりません');
+  worker.onmessage = ({ data }) => {
+    if (data.error && !worker.said) return failed(data.error);
+    $('speak').disabled = false;
+    if (data.error) return say('この文字は声にできませんでした: ' + data.error);
+    if (data.ready) return say('準備できました。' + sec(data.ms) + (data.relaxed ? '（速い方式）' : '（ふつうの方式）'));
+    say('「' + worker.said + '」 ' + sec(1000 * data.audio.length / data.sampleRate) + 'の声を、' + sec(data.ms) + 'で作りました');
+    if (old) URL.revokeObjectURL(old);
+    $('player').src = old = URL.createObjectURL(wav(data.audio, data.sampleRate));
+    $('player').hidden = false;
+    $('player').play().catch(() => say('▶ を押すと聞こえます'));
+  };
+  worker.postMessage({ load: true });
+};
+$('speak').onclick = () => {
+  const text = $('text').value.trim();
+  if (!text) return say('文字を入れてください');
+  $('speak').disabled = true;
+  worker.said = text;
+  worker.postMessage({ text, voice: document.querySelector('[name=v]:checked').value });
+};
+</script></body></html>
