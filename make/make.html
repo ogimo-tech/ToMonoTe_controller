@@ -1,0 +1,1069 @@
+<!DOCTYPE html><!-- tools/build_make_page.py が作った。手で直さない --><html lang="ja"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>声と動きを作る</title><style>/* 色と形は v1 と同じ。押す所は高さ 44px 以上 */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font-family:-apple-system,'Helvetica Neue','Hiragino Sans',Arial,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#f5f5f5;color:#333;line-height:1.5}
+h1{font-size:1.2em;text-align:center;margin:4px 0 12px}
+h2{font-size:1em;color:#555;border-bottom:1px solid #ccc;padding-bottom:4px;margin:22px 0 8px}
+p{margin:8px 0}
+button,.btn{min-height:44px;padding:10px 16px;font-size:1em;border:none;border-radius:6px;background:#4a90e2;color:#fff;cursor:pointer;text-decoration:none;text-align:center;font-family:inherit}
+button:active{background:#357abd}
+.btn.save,button.save{background:#2e8b32}
+button.back,.btn.back{background:#707070}
+button.danger{background:#c62828}
+button.hold{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background-image:linear-gradient(#0006,#0006);background-repeat:no-repeat;background-size:0 100%}
+button.hold.holding{background-size:100% 100%;transition:background-size 2s linear}
+button:disabled{background:#bbb}
+select,input[type=text],input[type=password],input[type=number]{min-height:44px;width:100%;min-width:0;padding:8px;font-size:16px;border-radius:6px;border:1px solid #aaa;background:#fff;color:#333;font-family:inherit}
+select:disabled{background:#eee;color:#999}
+.row{display:flex;align-items:center;gap:8px;margin:8px 0}
+.row>label:first-child{width:3em;text-align:right;color:#555;flex-shrink:0}
+.wide>label:first-child{width:9.5em;text-align:left}
+.row .unit{flex-shrink:0;width:3.2em;color:#555}
+.btns{display:flex;gap:8px;margin-top:16px}
+.btns>*{flex:1;padding:10px 4px;display:flex;align-items:center;justify-content:center}
+.choice{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 10px;margin:6px 0;border:1px solid #ccc;border-radius:6px;background:#fff}
+.choice input{width:22px;height:22px;flex-shrink:0;margin:0}
+.note{color:#666;font-size:.9em}
+.warn{background:#fff3cd;border:1px solid #e0b100;border-radius:6px;padding:10px;font-size:.95em}
+div.warn{margin:8px 0 12px}
+.msg{text-align:center;min-height:1.6em;margin-top:12px;color:#666}
+.msg.bad{color:#b71c1c;font-weight:bold}
+.msg.good{color:#1b6e20;font-weight:bold}
+.card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:4px 12px 12px;margin:14px 0}
+.card h2{margin-top:10px}
+.list a{display:flex;align-items:center;min-height:56px;padding:8px 14px;margin:8px 0;background:#fff;border:1px solid #ccc;border-radius:8px;color:#1a4a8a;text-decoration:none;font-size:1.05em}
+.list small{display:block;color:#666}
+table{width:100%;border-collapse:collapse;font-size:.95em}
+td{padding:7px 4px;border-bottom:1px solid #e3e3e3;vertical-align:top}
+td:last-child{text-align:right;word-break:break-word}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big div{background:#fff;border:3px solid #999;border-radius:8px;padding:8px;text-align:center}
+.big b{display:block;font-size:2.3em;line-height:1.2}
+.big .ok{border-color:#2e8b32}
+.big .ng{border-color:#c62828}
+.dot{width:18px;height:18px;border-radius:50%;border:1px solid #888;flex-shrink:0}
+.file{position:relative;display:flex;align-items:center;justify-content:center}
+.file input{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+.file:focus-within{outline:3px solid #f0a000}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kinds h3{grid-column:1/-1;margin:6px 0 -2px;font-size:15px}
+.kinds button{display:flex;flex-direction:column;min-width:0;padding:6px 0 8px;background:#fff;color:#222;border:2px solid #c5ccd6;border-radius:10px;font-size:15px;font-weight:bold;line-height:1.25}
+.kinds svg{width:100%;height:92px}
+.kinds small{margin-top:2px;text-wrap:balance;word-break:auto-phrase;color:#555;font-size:12px;font-weight:normal}
+.kinds button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
+.ver{text-align:center;color:#757575;font-size:.75em;margin-top:24px}
+@media(min-width:700px){body{max-width:640px;font-size:1.1em}}
+</style>
+<style>
+#hand{display:block;width:100%;height:250px;margin-top:10px}
+#step1 button{width:100%;margin-top:10px}
+#rec{min-height:88px;font-size:1.3em;font-weight:bold}
+#or{text-align:center;color:#666}
+#msgfile{overflow-wrap:break-word}
+summary{min-height:44px;padding:10px 0;color:#1a4a8a;cursor:pointer}
+.step{border-top:1px solid #ccc;padding:8px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.step>*{min-width:0}
+.num{display:grid;grid-template-columns:44px 1fr 44px;gap:2px}
+.step button{padding:0;touch-action:manipulation}
+.num input{padding:0;text-align:center}
+.num input::placeholder{font-size:13px;color:#666}
+input[type=color]{width:100%;height:44px;padding:4px;border:1px solid #aaa;border-radius:6px;background:#fff}
+</style></head><body>
+<h1 id="title">新しく作る</h1>
+<div class="warn" id="broken" hidden><p>画面の一部を読み込めませんでした。このままでは保存できません。</p><div class="btns"><button onclick="location.reload()">もう一度読み込む</button></div></div>
+<div class="card" id="step1" hidden><h2>1. 声を入れる</h2>
+<div id="choose"><button class="danger" id="rec">&#9679; 録音する</button><p id="or">または</p><p id="norec">録音は、今は使えません。</p>
+<div class="btn file">声のファイルを選ぶ<input type="file" id="file" accept="audio/*,video/*" aria-label="声のファイルを選ぶ"></div>
+<p class="note"><b id="limit">10 秒まで。</b>動画の声も使えます。</p></div>
+<div class="msg" role="status" id="msgfile"></div>
+<button id="hear" hidden>&#9654; この声を聞く</button><button class="back" id="other" hidden>別の声にする</button></div>
+<div class="card" id="step2" hidden><h2>2. 動きを選ぶ</h2>
+<p class="note">絵を押すと、下の手が声といっしょに動きます。何度でも選び直せます。</p>
+<div class="kinds" id="kinds"></div>
+<svg id="hand" viewBox="-72 8 344 248" role="img" aria-label="手の動きの絵"></svg>
+<div class="btns"><button id="play" disabled>&#9654; もう一度見る</button></div>
+<p class="note">音が出ないときは、スマホの消音 (マナーモード) を切ってください。</p>
+<div id="made" hidden>
+<div class="btns"><button class="back" id="try">本体でためす</button></div>
+<p class="warn"><b>押すと、とものての手が動きます。</b>手を近づけないでください。声は、保存すると鳴ります。</p>
+<div class="msg" role="status" id="msgtry"></div>
+<details id="more"><summary>動きをくわしく直す</summary>
+<p class="note">上から順に動きます。指は 0 (のばす) 〜105 (まげる)、手首は -70〜40 度。空の所は、動かずそのまま。1000 ミリ秒 = 1 秒。最後は、はじめの位置に戻ります。</p>
+<div id="steps"></div><div class="msg bad" role="status" id="msgsteps"></div></details>
+</div></div>
+<div class="card" id="step3" hidden><h2>3. 名前をつけて保存</h2>
+<div class="row"><label for="name">名前</label><input type="text" id="name" autocomplete="off" placeholder="8 文字まで"></div>
+<div class="row"><label for="rgb">光の色</label><input type="color" id="rgb"></div>
+<div class="row"><label for="num">番号</label><select id="num"></select></div>
+<p class="note" id="numnote">番号は、このままで大丈夫です。</p>
+<div class="btns"><button class="save" id="save">保存</button></div>
+<div class="msg" role="status" id="msgsave"></div></div>
+<div class="msg" role="status" id="msg">読み込み中...</div>
+<div class="btns"><a class="btn back" href="voices.html">&#8592; 戻る</a></div>
+<p class="ver">ToMonoTe Ver <span id="ver">-</span></p>
+<script>try { parent.hand.enter(window); } catch (e) { location.replace('index.html'); }</script><script>// どの画面でも使う部品
+function el(id) { return document.getElementById(id); }
+
+function show(text, kind, id) {
+  var m = el(id || 'msg');
+  m.textContent = text;
+  m.className = 'msg' + (kind ? ' ' + kind : '');
+}
+
+// 追加した声の名前は利用者が決めるので、HTML に入れる前に通す
+function html(text) {
+  return String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+}
+
+// 追加した声の一覧。読めるまでは null
+var CUSTOM = null;
+function trusted(items) {
+  return (Array.isArray(items) ? items : []).filter(function (c) {
+    return c && /^\d{1,3}$/.test(String(c.id)) && +c.id >= 1 && +c.id <= 255;
+  }).map(function (c) {
+    return { id: +c.id, name: String(c.name), rgb: /^[0-9a-f]{6}$/i.test(String(c.rgb)) ? String(c.rgb) : '888888', voice: !!c.voice };
+  });
+}
+function loadCustom() {
+  var all = [];
+  function more(from) {
+    return getJson('/custom.json?from=' + from).then(function (d) {
+      all = all.concat(trusted(d.items));
+      if (d.next > from) return more(d.next);
+      all.ready = d.ready;
+      all.left = d.left;
+      all.room = d.room;
+      return CUSTOM = all;
+    });
+  }
+  return more(0);
+}
+// 一覧が読めなくても、ほかは使えるように
+function tryCustom() { return loadCustom().catch(function () {}); }
+
+function nameOf(id) {
+  var c = (CUSTOM || []).filter(function (c) { return c.id === +id; })[0];
+  return c ? c.name : NAMES[id] || String(id);
+}
+
+// 番号の選択肢。none があれば「なし」も入れる
+function options(selected, none, names) {
+  var h = none ? '<option value="0">(なし)</option>' : '', found = none && !selected;
+  function add(n, text) {
+    if (n === selected) found = true;
+    h += '<option value="' + n + '"' + (n === selected ? ' selected' : '') + '>' + n + text + '</option>';
+  }
+  for (var n in NAMES) {
+    n = +n;
+    var name = names && names[n] !== undefined ? names[n] : NAMES[n];
+    if (name !== null || n === selected) add(n, ': ' + (name || NAMES[n]));
+  }
+  (CUSTOM || []).forEach(function (c) { add(c.id, ': ' + html(c.name)); });
+  // 消した番号も残す。選択肢にないと、開いて保存しただけで別の番号に変わる
+  if (!found) add(selected, CUSTOM ? ' （ありません）' : '');
+  return h;
+}
+
+function getJson(url) {
+  return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); });
+}
+
+// ファイルの中身。なければ長さ 0
+function getBytes(url) {
+  return fetch(url, { cache: 'no-store' }).then(function (r) { return r.ok ? r.arrayBuffer() : new ArrayBuffer(0); })
+    .then(function (b) { return new Uint8Array(b); });
+}
+
+// 変える頼み。答えを画面に出し、うまくいったかどうかを返す
+function send(url, body, id, done) {
+  show('保存中...', '', id);
+  return fetch(url, body === undefined ? {} : {
+    method: 'POST', body: body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    show(d.ok ? done || '保存しました' : d.error || '保存できませんでした', d.ok ? 'good' : 'bad', id);
+    return d.ok;
+  }).catch(function () {
+    show('つながりません。上の「つなぎ直す」を押してから、もう一度試してください', 'bad', id);
+    return false;
+  });
+}
+
+// 送った量が分かるのは XMLHttpRequest だけ。progress には % が来る
+function post(url, bytes, progress) {
+  return new Promise(function (done, fail) {
+    var x = new XMLHttpRequest();
+    x.open('POST', url);
+    x.timeout = 70000;
+    if (progress) x.upload.onprogress = function (e) { progress(Math.floor(e.loaded * 100 / e.total)); };
+    x.onerror = x.ontimeout = x.onabort = fail;
+    x.onload = function () {
+      var d;
+      try { d = JSON.parse(x.responseText); } catch (e) { return fail(e); }
+      d.code = x.status;
+      done(d);
+    };
+    x.send(bytes);
+  });
+}
+
+// 長く押したときだけ効くボタン。押している間は色が伸び (style.css の 2 秒)、途中で離すと何もしない
+var HOLD_MS = 2000;
+function holdButton(id, msg, act) {
+  var b = el(id), timer = null;
+  function stop() {
+    clearTimeout(timer);
+    timer = null;
+    b.classList.remove('holding');
+  }
+  function start() {
+    if (timer) return;
+    b.classList.add('holding');
+    timer = setTimeout(function () { stop(); act(); }, HOLD_MS);
+  }
+  function early() {
+    if (timer) show('2 秒、押し続けてください', '', msg);
+    stop();
+  }
+  b.classList.add('hold');
+  b.onpointerdown = function (e) { if (e.button === 0) start(); };
+  b.onpointerup = early;
+  b.onpointerleave = b.onpointercancel = b.onblur = stop;
+  b.oncontextmenu = function () { return false; };
+  b.onkeydown = function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (!e.repeat) start();
+  };
+  b.onkeyup = early;
+}
+
+// 動かす → 終わるまで見る
+var watching = null;
+function go(mode) {
+  if (watching) clearInterval(watching);
+  watching = null;
+  fetch('/action?mode=' + mode).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d.ok) return show('この番号は使えません', 'bad');
+    show('「' + nameOf(d.mode) + '」 実行中...');
+    watching = setInterval(function () {
+      getJson('/status').then(function (s) {
+        if (s.mode !== 0) return;
+        clearInterval(watching);
+        watching = null;
+        show('完了');
+      }).catch(function () { clearInterval(watching); watching = null; });
+    }, 300);
+  }).catch(function () { show('エラー', 'bad'); });
+}
+
+fetch('/version').then(function (r) { return r.text(); }).then(function (v) {
+  if (el('ver')) el('ver').textContent = v;
+}).catch(function () {});
+</script><script>// 声と動きを作る部品。表の形は tools\extract_actions.py の頭、本体の確かめは xiao\lib\brain\custom_action.cpp と xiao\lib\custom\voice_check.h
+var Maker = (function () {
+  var encoder = new TextEncoder();
+  var RATE = 24000, PEAK = 26028, MAX_SAMPLES = RATE * 10, MIN_MS = 300;
+  var NM = 0x7FFF, MAX_STEPS = 32, STEP_MIN = 50, STEP_MAX = 10000, TOTAL_MAX = 30000, NAME_MAX = 24, TRY_ID = 140;
+
+  // to / from は [人差し指, 薬指, 手首]。画面の手の絵になる。from のある種類は、そこから to へ動く
+  var KINDS = [
+    { id: 'yes', group: '返事', label: 'はい！', hint: 'グーで親指を上', rgb: '0040FF', to: [105, 105, -70], from: null },
+    { id: 'no', group: '返事', label: 'いいえ', hint: 'パーで横にたおす', rgb: 'FF0080', to: [0, 0, 30], from: null },
+    { id: 'please', group: '返事', label: 'おねがい', hint: 'ゆっくりにぎる', rgb: 'FF00FF', to: [105, 105, 0], from: [0, 0, 0] },
+    { id: 'wave', group: 'あいさつ', label: '手をふる', hint: 'パーで左右に', rgb: 'FF0000', to: [0, 0, 30], from: [0, 0, -30] },
+    { id: 'bow', group: 'あいさつ', label: 'おじぎ', hint: 'チョキで横にたおす', rgb: '00FF00', to: [0, 105, -70], from: [105, 105, 0] },
+    { id: 'hello', group: 'あいさつ', label: 'こんにちは', hint: 'ゆれてから にぎる', rgb: 'FFFF00', to: [105, 105, 0], from: [0, 0, -20] },
+    { id: 'cheer', group: '気持ち', label: 'おうえん', hint: 'グーをふる', rgb: '0000FF', to: [105, 105, 30], from: [105, 105, 0] },
+    { id: 'yay', group: '気持ち', label: 'やったー', hint: 'グーからパッと開く', rgb: '00FF00', to: [0, 0, 0], from: [105, 105, -70] },
+    { id: 'glad', group: '気持ち', label: 'うれしい', hint: 'チョキをふる', rgb: 'FF8000', to: [0, 105, 30], from: [0, 105, 0] },
+    { id: 'call', group: '呼ぶ', label: 'よびかけ', hint: 'チョキで手まねき', rgb: '00FF00', to: [0, 105, -70], from: [0, 105, 0] },
+    { id: 'look', group: '呼ぶ', label: 'ちゅうもく', hint: 'グーから横に開く', rgb: 'FF0080', to: [0, 0, 30], from: [105, 105, 0] },
+    { id: 'help', group: '呼ぶ', label: 'たすけて', hint: 'にぎって 大きく開く', rgb: 'FF0000', to: [0, 0, -40], from: [105, 105, 0] }
+  ];
+
+  var TOO_SHORT = '声が短すぎます。0.3 秒以上にしてください。';
+  var SILENT = '音が入っていないようです。';
+  var UNREADABLE = '音を読み取れませんでした。';
+
+  function prepare(channels, rate) {
+    rate = Math.round(rate);
+    var n = channels && channels.length ? channels[0].length : 0;
+    if (!(rate > 0) || !n) return { error: UNREADABLE };
+
+    // 長い動画でも重くならないよう、全体は 10ms ごとの大きさだけ見て、使う所だけ取り出す
+    var win = Math.max(1, Math.round(rate / 100)), count = Math.floor(n / win), m = channels.length;
+    var rms = new Float32Array(count), top = 0, w, i, c;
+    for (w = 0; w < count; w++) {
+      var sum = 0;
+      for (i = w * win; i < (w + 1) * win; i++) {
+        var v = 0;
+        for (c = 0; c < m; c++) v += channels[c][i];
+        v /= m;
+        sum += v * v;
+      }
+      rms[w] = Math.sqrt(sum / win);
+      if (rms[w] > top) top = rms[w];
+    }
+    // 声のいちばん大きい所の 12% 以上。部屋の雑音は、これで切れる
+    var limit = Math.max(0.003, top * 0.12), first = -1, last = -1;
+    for (w = 0; w < count; w++) {
+      // 1 つだけ飛び出した音 (クリック) は声にしない
+      if (rms[w] >= limit && ((w > 0 && rms[w - 1] >= limit) || (w + 1 < count && rms[w + 1] >= limit))) {
+        if (first < 0) first = w;
+        last = w;
+      }
+    }
+    if (first < 0) return { error: SILENT };
+
+    var pad = Math.round(rate * 0.08);
+    var from = Math.max(0, first * win - pad);
+    var to = Math.min(n, (last + 1) * win + pad, from + Math.floor(MAX_SAMPLES * rate / RATE));
+    var part = new Float32Array(to - from);
+    for (i = 0; i < part.length; i++) {
+      var s = 0;
+      for (c = 0; c < m; c++) s += channels[c][from + i];
+      part[i] = s / m;
+    }
+    var pcm = toPcm(resample(part, rate));
+    if (!pcm) return { error: SILENT };
+    var ms = Math.round(pcm.length * 1000 / RATE);
+    if (ms < MIN_MS) return { error: TOO_SHORT };
+    return { pcm: pcm, ms: ms };
+  }
+
+  // 折り返さないよう、低いほうの帯域の 86%（10.3kHz）に絞りながら 24kHz にする
+  function resample(x, rate) {
+    var len = Math.min(MAX_SAMPLES, Math.floor(x.length * RATE / rate));
+    var y = new Float32Array(len), cut = Math.min(1, RATE / rate) * 0.86;
+    var half = Math.ceil(48 / cut), taps = 2 * half, kernels = {}, kept = 0;
+    for (var j = 0; j < len; j++) {
+      var num = j * rate, phase = num % RATE, base = (num - phase) / RATE + 1 - half;
+      var k = kernels[phase];
+      if (!k) {
+        k = new Float32Array(taps);
+        for (var t = 0; t < taps; t++) {
+          var u = phase / RATE - (1 - half + t), a = Math.PI * u * cut;
+          k[t] = cut * (a === 0 ? 1 : Math.sin(a) / a) * (0.5 + 0.5 * Math.cos(Math.PI * u / half));
+        }
+        if (kept < 2000) { kernels[phase] = k; kept++; }
+      }
+      var acc = 0, lo = Math.max(0, -base), hi = Math.min(taps, x.length - base);
+      for (var q = lo; q < hi; q++) acc += x[base + q] * k[q];
+      y[j] = acc;
+    }
+    return y;
+  }
+
+  // 頭と尾をなめらかにして、ピークを 0.794 にそろえる。無音なら null
+  function toPcm(y) {
+    var fadeIn = RATE / 200, fadeOut = RATE / 100, peak = 0, i;
+    for (i = 0; i < y.length; i++) {
+      if (i < fadeIn) y[i] *= 0.5 - 0.5 * Math.cos(Math.PI * i / fadeIn);
+      if (y.length - 1 - i < fadeOut) y[i] *= 0.5 - 0.5 * Math.cos(Math.PI * (y.length - 1 - i) / fadeOut);
+      peak = Math.max(peak, Math.abs(y[i]));
+    }
+    if (!(peak > 0)) return null;
+    var pcm = new Int16Array(y.length);
+    for (i = 0; i < y.length; i++) pcm[i] = Math.round(y[i] * PEAK / peak);
+    return pcm;
+  }
+
+  var STEPS = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190,
+    209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749,
+    3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+    27086, 29794, 32767];
+  var ADJUST = [-1, -1, -1, -1, 2, 4, 6, 8], BLOCK = 512, PER_BLOCK = (BLOCK - 4) * 2 + 1;
+
+  function encodeVoice(pcm) {
+    var blocks = Math.ceil(pcm.length / PER_BLOCK), size = blocks * BLOCK;
+    var out = new Uint8Array(60 + size), d = new DataView(out.buffer), index = 0;
+    out.set(encoder.encode('RIFF'), 0); out.set(encoder.encode('WAVEfmt '), 8); out.set(encoder.encode('fact'), 40); out.set(encoder.encode('data'), 52);
+    d.setUint32(4, 52 + size, true); d.setUint32(16, 20, true); d.setUint16(20, 0x11, true); d.setUint16(22, 1, true);
+    d.setUint32(24, RATE, true); d.setUint32(28, Math.round(RATE * BLOCK / PER_BLOCK), true);
+    d.setUint16(32, BLOCK, true); d.setUint16(34, 4, true); d.setUint16(36, 2, true); d.setUint16(38, PER_BLOCK, true);
+    d.setUint32(44, 4, true); d.setUint32(48, pcm.length, true); d.setUint32(56, size, true);
+    for (var b = 0; b < blocks; b++) {
+      var at = 60 + b * BLOCK, value = pcm[b * PER_BLOCK];
+      d.setInt16(at, value, true);
+      out[at + 2] = index;
+      for (var i = 1; i < PER_BLOCK; i++) {
+        var want = b * PER_BLOCK + i < pcm.length ? pcm[b * PER_BLOCK + i] : 0;
+        var step = STEPS[index], err = want - value, code = 0;
+        if (err < 0) { code = 8; err = -err; }
+        if (err >= step) { code |= 4; err -= step; }
+        if (err >= step >> 1) { code |= 2; err -= step >> 1; }
+        if (err >= step >> 2) code |= 1;
+        // 行き過ぎて標準のピークを超えるなら、1 つ小さい動きにする
+        while (Math.abs(advance(value, code, step)) > PEAK) code = code & 7 ? code - 1 : code ^ 8;
+        value = advance(value, code, step);
+        index = Math.max(0, Math.min(88, index + ADJUST[code & 7]));
+        out[at + 4 + ((i - 1) >> 1)] |= (i - 1) & 1 ? code << 4 : code;
+      }
+    }
+    return out;
+  }
+
+  // room バイトに入る声の秒数。0.1 秒より下は切り捨て
+  function secondsIn(room) {
+    var blocks = Math.max(0, Math.floor((room - 60) / BLOCK));
+    return Math.floor(Math.min(MAX_SAMPLES, blocks * PER_BLOCK) * 10 / RATE) / 10;
+  }
+
+  function advance(value, code, step) {
+    var diff = step >> 3;
+    if (code & 1) diff += step >> 2;
+    if (code & 2) diff += step >> 1;
+    if (code & 4) diff += step;
+    return Math.max(-32768, Math.min(32767, code & 8 ? value - diff : value + diff));
+  }
+
+  // encodeVoice の逆。本体に入っている声を、画面で鳴らすため
+  function decodeVoice(bytes) {
+    var d = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), pcm = new Int16Array(d.getUint32(48, true)), n = 0;
+    for (var at = 60; at + BLOCK <= bytes.length; at += BLOCK) {
+      var value = d.getInt16(at, true), index = bytes[at + 2];
+      pcm[n++] = value;
+      for (var i = 0; i < PER_BLOCK - 1; i++) {
+        var code = bytes[at + 4 + (i >> 1)] >> (i & 1 ? 4 : 0) & 15;
+        pcm[n++] = value = advance(value, code, STEPS[index]);
+        index = Math.max(0, Math.min(88, index + ADJUST[code & 7]));
+      }
+    }
+    return pcm;
+  }
+
+  function envelope(pcm) {
+    var win = RATE / 20, env = [];
+    for (var w = 0; (w + 1) * win <= pcm.length; w++) {
+      var sum = 0;
+      for (var i = w * win; i < (w + 1) * win; i++) sum += pcm[i] * pcm[i];
+      env.push(Math.sqrt(sum / win));
+    }
+    return env;
+  }
+
+  // 山の時刻 (ms)。最大の半分以上で、250ms 以内に並ぶ山は大きいほうだけ
+  function peaksOf(env) {
+    var max = Math.max.apply(null, env.concat(0)), found = [], i;
+    if (max <= 0) return [];
+    for (i = 0; i < env.length; i++) {
+      var before = i > 0 ? env[i - 1] : 0, after = i + 1 < env.length ? env[i + 1] : 0;
+      if (env[i] >= max / 2 && env[i] >= before && env[i] >= after) found.push({ at: (i + 0.5) * 50, value: env[i] });
+    }
+    found.sort(function (a, b) { return b.value - a.value; });
+    var kept = [];
+    found.forEach(function (p) {
+      if (!kept.some(function (q) { return Math.abs(q.at - p.at) < 250; })) kept.push(p);
+    });
+    return kept.map(function (p) { return p.at; }).sort(function (a, b) { return a - b; });
+  }
+
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, Math.round(v))); }
+
+  function pose(h, k, t, ms, snd) { return { h: h, k: k, t: t, ms: ms, snd: snd }; }
+
+  // 10 秒を超える待ちは、「動かさない」歩をつないで分ける
+  function fit(steps) {
+    var out = [];
+    steps.forEach(function (s, i) {
+      var ms = i === steps.length - 1 ? s.ms : Math.max(STEP_MIN, s.ms), first = Math.min(ms, STEP_MAX);
+      out.push(pose(s.h, s.k, s.t, first, s.snd));
+      for (ms -= first; ms > 0; ms -= Math.min(ms, STEP_MAX)) out.push(pose(null, null, null, Math.max(STEP_MIN, Math.min(ms, STEP_MAX)), 0));
+    });
+    return out;
+  }
+
+  function hold(h, k, t, ms) {
+    return [pose(h, k, t, Math.max(ms + 300, 1000), -1), pose(0, 0, 0, 0, 0)];
+  }
+
+  // 声の長さを等分して手首を振る。1 振りは、山の間隔の中央値の半分
+  function swing(h, k, a, b, ms, peaks, guess) {
+    var half = guess, i;
+    if (peaks.length >= 2) {
+      var gaps = [];
+      for (i = 1; i < peaks.length; i++) gaps.push(peaks[i] - peaks[i - 1]);
+      gaps.sort(function (x, y) { return x - y; });
+      half = clamp(gaps[Math.floor(gaps.length / 2)] / 2, 125, 400);
+    }
+    var n = clamp(ms / half, 2, MAX_STEPS - 1), each = Math.max(STEP_MIN, Math.ceil(ms / n)), steps = [];
+    for (i = 0; i < n; i++) steps.push(pose(i ? null : h, i ? null : k, i % 2 ? b : a, each, i ? 0 : -1));
+    steps.push(pose(0, 0, 0, 0, 0));
+    return steps;
+  }
+
+  function motion(kindId, pcm) {
+    var ms = Math.ceil(pcm.length * 1000 / RATE), peaks = peaksOf(envelope(pcm)), lead, half, i, steps;
+    switch (kindId) {
+      case 'no': return fit(hold(0, 0, 30, ms));
+      case 'wave': return fit(swing(0, 0, 30, -30, ms, peaks, 250));
+      case 'cheer': return fit(swing(105, 105, 30, 0, ms, peaks, 150));
+      case 'bow':
+        lead = clamp(peaks.length ? peaks[0] : 200, 100, 600);
+        return fit([pose(105, 105, 0, lead, -1), pose(0, 105, -70, Math.max(ms - lead + 300, 800), 0), pose(0, 0, 0, 0, 0)]);
+      case 'please':
+        half = Math.max(66, Math.ceil(ms / 8));
+        steps = [];
+        for (i = 1; i <= 8; i++) {
+          var deg = i === 8 ? 105 : 13 * i;
+          steps.push(pose(deg, deg, 0, i === 8 ? half + 300 : half, i === 1 ? -1 : 0));
+        }
+        steps.push(pose(0, 0, 0, 0, 0));
+        return fit(steps);
+      case 'hello':
+        lead = clamp(ms * 0.2, 150, 600);
+        half = clamp(ms * 0.35, 200, 1000);
+        return fit([pose(0, 0, -20, lead, -1), pose(0, 0, 0, half, 0), pose(105, 105, 0, Math.max(ms - lead - half + 300, 600), 0), pose(0, 0, 0, 0, 0)]);
+      case 'yay':
+        // 標準は握ってから声が出るが、押してすぐ声が出るよう、声は歩 1 から始める
+        lead = clamp(peaks.length ? peaks[0] : 300, 250, 600);
+        return fit([pose(105, 105, -70, lead, -1), pose(0, 0, 0, Math.max(ms - lead + 300, 800), 0), pose(0, 0, 0, 0, 0)]);
+      case 'glad': return fit(swing(0, 105, 0, 30, ms, peaks, 200));
+      case 'look': return fit([pose(105, 105, 30, 150, -1), pose(105, 105, 0, 150, 0), pose(0, 0, 30, Math.max(ms, 600), 0), pose(0, 0, 0, 0, 0)]);
+      case 'help': return fit([pose(105, 105, -40, 150, -1), pose(105, 105, 0, 150, 0), pose(0, 0, -40, Math.max(ms, 600), 0), pose(0, 0, 0, 0, 0)]);
+      case 'call':
+        half = clamp(ms / 5, 150, 500);
+        return fit([pose(0, 105, -70, half, -1), pose(null, null, 0, half, 0), pose(null, null, -70, half, 0), pose(null, null, 0, half, 0),
+          pose(null, null, -70, Math.max(ms - half * 4 + 300, 500), 0), pose(0, 0, 0, 0, 0)]);
+      default: return fit(hold(105, 105, -70, ms));
+    }
+  }
+
+  function whole(v) { return typeof v === 'number' && Math.floor(v) === v; }
+  function inside(v, lo, hi) { return v === null || (whole(v) && v >= lo && v <= hi); }
+
+  function check(steps) {
+    if (!steps || !steps.length) return '動きがありません。';
+    if (steps.length > MAX_STEPS) return '動きは ' + MAX_STEPS + ' 個までです。';
+    var sum = 0;
+    for (var i = 0; i < steps.length; i++) {
+      var s = steps[i], row = (i + 1) + ' 行目: ', last = i === steps.length - 1;
+      if (!inside(s.h, 0, 105)) return row + '人差し指は 0〜105 度か空です。';
+      if (!inside(s.k, 0, 105)) return row + '薬指は 0〜105 度か空です。';
+      if (!inside(s.t, -70, 40)) return row + '手首は -70〜40 度か空です。';
+      if (!whole(s.ms) || s.ms > STEP_MAX || (s.ms < STEP_MIN && !(last && s.ms === 0))) {
+        return row + '時間は 50〜10000 ミリ秒です' + (last ? '（最後は 0 も可）。' : '。');
+      }
+      if (!whole(s.snd) || (s.snd !== -1 && (s.snd < 0 || s.snd > 51))) return row + '声の番号が正しくありません。';
+      if (last && (s.h !== 0 || s.k !== 0 || s.t !== 0)) return row + '最後は指も手首も 0 度です。';
+      if (last && s.snd !== 0) return row + '最後の動きに声は付けられません。';
+      sum += s.ms;
+    }
+    if (sum > TOTAL_MAX) return '全体で 30 秒までです（いま ' + (sum / 1000).toFixed(1) + ' 秒）。';
+    return '';
+  }
+
+  function crc16(bytes, n) {
+    var crc = 0xFFFF;
+    for (var i = 0; i < n; i++) {
+      crc ^= bytes[i] << 8;
+      for (var b = 0; b < 8; b++) crc = ((crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1)) & 0xFFFF;
+    }
+    return crc;
+  }
+
+  function pack(item) {
+    var id = item.id, steps = item.steps, name = encoder.encode(item.name);
+    if (!((id >= 52 && id <= 56) || (id >= 100 && id <= 139) || id === TRY_ID)) throw new Error('番号が正しくありません。');
+    if (name.length < 1 || name.length > NAME_MAX || name.indexOf(0) >= 0) throw new Error('名前は 1〜24 バイトにしてください。');
+    if (!/^[0-9a-fA-F]{6}$/.test(item.rgb)) throw new Error('色が正しくありません。');
+    var problem = check(steps);
+    if (problem) throw new Error(problem);
+
+    var out = new Uint8Array(12 + 32 + 12 * steps.length + 2), d = new DataView(out.buffer);
+    out.set(encoder.encode('TACT'));
+    out[4] = 1;
+    d.setUint16(6, 1, true);
+    d.setUint16(8, steps.length, true);
+    out[12] = id;
+    for (var c = 0; c < 3; c++) out[14 + c] = parseInt(item.rgb.substr(c * 2, 2), 16);
+    out[17] = steps.length;
+    out.set(name, 20);
+    steps.forEach(function (s, i) {
+      var at = 44 + 12 * i;
+      [s.h, s.k, s.t].forEach(function (a, j) { d.setInt16(at + 2 * j, a === null ? NM : a, true); });
+      d.setInt16(at + 6, NM, true);
+      d.setUint16(at + 8, s.ms, true);
+      out[at + 10] = id === TRY_ID ? 0 : s.snd === -1 ? id : s.snd;
+    });
+    d.setUint16(out.length - 2, crc16(out, out.length - 2), true);
+    return out;
+  }
+
+  function unpack(bytes) {
+    var d = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), n = bytes.length >= 14 ? d.getUint16(8, true) : 0;
+    if (bytes.length !== 12 + 32 + 12 * n + 2 || n < 1 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'TACT' ||
+        crc16(bytes, bytes.length - 2) !== d.getUint16(bytes.length - 2, true)) throw new Error('データの形が正しくありません。');
+    var id = bytes[12], len = 0, rgb = '', steps = [];
+    while (len < NAME_MAX && bytes[20 + len]) len++;
+    for (var c = 0; c < 3; c++) rgb += (bytes[14 + c] < 16 ? '0' : '') + bytes[14 + c].toString(16).toUpperCase();
+    for (var i = 0; i < n; i++) {
+      var at = 44 + 12 * i, a = [0, 1, 2].map(function (j) { var v = d.getInt16(at + 2 * j, true); return v === NM ? null : v; });
+      steps.push(pose(a[0], a[1], a[2], d.getUint16(at + 8, true), bytes[at + 10] === id ? -1 : bytes[at + 10]));
+    }
+    return { id: id, name: new TextDecoder().decode(bytes.subarray(20, 20 + len)), rgb: rgb, steps: steps };
+  }
+
+  function fitName(text) {
+    var out = '', size = 0;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i), code = text.charCodeAt(i);
+      if (code >= 0xD800 && code < 0xDC00 && i + 1 < text.length) ch += text.charAt(++i);
+      if (ch === '\0') continue;
+      var bytes = encoder.encode(ch).length;
+      if (size + bytes > NAME_MAX) break;
+      out += ch;
+      size += bytes;
+    }
+    return out;
+  }
+
+  return { prepare: prepare, encodeVoice: encodeVoice, secondsIn: secondsIn, decodeVoice: decodeVoice, KINDS: KINDS, motion: motion, check: check, pack: pack, unpack: unpack, fitName: fitName };
+})();
+
+if (typeof module !== 'undefined') module.exports = Maker;
+</script>
+<script>
+var NET = 'Bluetooth が切れました。とものての近くで、上の「つなぎ直す」を押してから、もう一度押してください。作ったものは、残っています。';
+var Sound = window.AudioContext || window.webkitAudioContext;
+var id = +(/[?&]id=(\d+)/.exec(location.search) || [])[1] || 0;
+// pcm: 鳴らす声、lost: 声がないときの文、fresh: 選んで、まだ保存していない声のファイル、sent: 本体に届いた fresh とその番号
+var picked, pcm = null, lost = '', fresh = null, sent = null, steps = null, kind = null, edited = false, colored = false, converting = false, saving = false;
+
+function say(e, id) { show(typeof e === 'string' ? e : NET, 'bad', id); }
+
+// ---- 声 ----
+// 古い iPhone は、返事を関数で受け取る形しかない
+function decode(data, done, fail) {
+  var c = new Sound();
+  function end(f) {
+    return function (x) {
+      if (!c) return;
+      if (c.close) c.close();
+      c = null;
+      f(x);
+    };
+  }
+  var p = c.decodeAudioData(data, end(done), end(fail));
+  if (p && p.catch) p.catch(function () {});
+}
+function chosen(ok) {
+  var at = document.activeElement;
+  el('choose').hidden = ok;
+  el('other').hidden = !ok;
+  el('hear').hidden = !pcm;
+  // 隠れた所に、キーボードの場所を残さない
+  if (at && !at.offsetWidth) el(ok ? 'hear' : el('rec').hidden ? 'file' : 'rec').focus();
+}
+el('other').onclick = function () { chosen(false); };
+// token: 続けて選んだら、後のものだけを使うための目印
+function begin(token) {
+  picked = token;
+  converting = true;
+  show('声を取り出しています。少しお待ちください...', '', 'msgfile');
+}
+// 取り出しが終わった。why があれば断る
+function finish(token, why) {
+  if (picked !== token) return;
+  converting = false;
+  chosen(!why);
+  if (!saving) show('', '', 'msgsave');
+  if (why) say(why + (pcm ? '前の声のままです。' : lost), 'msgfile');
+}
+function unreadable(token, why) { finish(token, why || 'このファイルからは、声を取り出せませんでした。録音アプリで録ったものを選んでください。'); }
+// bytes: 音声ファイルの中身 (ArrayBuffer)、label: 秒数の前の文、why: 読めないときの文
+function useVoice(bytes, label, token, why) {
+  function bad() { unreadable(token, why); }
+  begin(token);
+  try {
+    decode(bytes, function (b) {
+      // 重い計算の前に、上の文字を画面に出させる
+      setTimeout(function () {
+        if (picked === token) try { finish(token, take(b, label)); } catch (e) { bad(); }
+      }, 50);
+    }, bad);
+  } catch (e) { bad(); }
+}
+// 秒数を next に渡す。分からなければ NaN か Infinity
+function measure(f, next) {
+  var a = document.createElement('audio'), url = URL.createObjectURL(f);
+  function end() {
+    var s = a.duration;
+    clearTimeout(timer);
+    a.onloadedmetadata = a.onerror = null;
+    a.removeAttribute('src');
+    a.load();
+    URL.revokeObjectURL(url);
+    next(s);
+  }
+  var timer = setTimeout(end, 3000);
+  a.preload = 'metadata';
+  a.onloadedmetadata = a.onerror = end;
+  a.src = url;
+}
+el('file').onchange = function () {
+  var f = this.files[0], reader = new FileReader();
+  if (!f) return;
+  stop();
+  begin(f);
+  reader.onerror = function () { unreadable(f); };
+  reader.onload = function () { if (picked === f) useVoice(reader.result, '「' + f.name + '」 声は', f); };
+  if (f.size > 80 * 1048576) finish(f, 'ファイルが大きすぎます。短く切ってから選んでください。');
+  // 長いものを全部取り出すと、メモリーが足りなくなる
+  else measure(f, function (s) {
+    if (picked !== f) return;
+    if (s > 300 && s < Infinity) finish(f, '5 分より長いので、使えません。短く切ってから選んでください。');
+    else reader.readAsArrayBuffer(f);
+  });
+  this.value = '';  // 同じファイルを、もう一度選べるように
+};
+// 入る長さ。空きが少ないと、10 秒より短くなる
+function limit() {
+  var most = Maker.secondsIn(CUSTOM.room);
+  return most >= 10 ? '10 秒まで。' : most < 0.3 ? 'もう声を入れる空きがありません。' : '今の空きでは、' + most.toFixed(1) + ' 秒まで。';
+}
+// 使えなければ、理由を返す
+function take(b, label) {
+  stop();
+  var channels = [], i;
+  for (i = 0; i < b.numberOfChannels; i++) channels.push(b.getChannelData(i));
+  var r = Maker.prepare(channels, b.sampleRate);
+  if (r.error) return r.error;
+  var voice = Maker.encodeVoice(r.pcm);
+  // 送る前に分かるように。同じ秒数に見えないように、声の側は切り上げる
+  if (voice.length > CUSTOM.room) return 'この声は ' + (Math.ceil(r.ms / 100) / 10).toFixed(1) + ' 秒で、入りません。' + limit() + '短く切ったものを選ぶか、「声と動き」の画面で使わないものを消してください。';
+  fresh = voice;
+  pcm = r.pcm;
+  var text = label + ' ' + (r.ms / 1000).toFixed(1) + ' 秒です。' + (b.duration > 10 && r.ms > 9900 ? '10 秒より後は使いません。' : '');
+  if (kind && !edited) setSteps(Maker.motion(kind, pcm));
+  else if (steps) {
+    if (!steps.some(function (s) { return s.snd === -1; })) steps[0].snd = -1;
+    drawSteps();
+    text += '動きは前のままです。声に合わせ直すときは、下の絵を押してください。';
+  }
+  show(text, 'good', 'msgfile');
+  el('step2').hidden = false;
+}
+
+// ---- 録音 ----
+// http の画面ではマイクを使えないので、https の公開ページで録る
+var RECORDER = 'https://ogimo-tech.github.io/ToMonoTe_controller/voice/', FROM = RECORDER.split('/', 3).join('/');
+var waiting = location.hash === '#rec';
+// 開き直したら、もう待たない
+if (waiting) history.replaceState(null, '', location.pathname + location.search);
+// 止まるのが少し遅れても入るように、0.1 秒引く
+function most() {
+  var s = Maker.secondsIn(CUSTOM.room);
+  return s < 10 ? (s - 0.1).toFixed(1) : s;
+}
+function showRec(host) {
+  var room = most() >= 1, direct = host === '192.168.11.1';
+  el('rec').hidden = el('or').hidden = !room || direct;
+  el('norec').hidden = !room || !direct;
+}
+el('rec').onclick = function () {
+  stop();
+  if (window.open(RECORDER + '?from=' + encodeURIComponent(location.origin) + '&max=' + most()))
+    show('録音の画面で録ってください。開かないときは、スマホがインターネットにつながっているか確かめてください。', '', 'msgfile');
+  else say('録音の画面を開けませんでした。ブラウザーの設定で、新しい画面が止められています。変えてから、もう一度押してください。', 'msgfile');
+};
+window.onmessage = function (e) {
+  var d = e.data;
+  // 答えなければ、録音の画面に声が残る
+  if (e.origin !== FROM || !d || d.tomonote !== 'voice' || !(d.bytes instanceof ArrayBuffer) || saving || el('step1').hidden) return;
+  e.source.postMessage({ tomonote: 'got' }, FROM);
+  useVoice(d.bytes, '録音した声は', {}, '録音した声を読み取れませんでした。もう一度録音してください。');
+};
+
+// ---- 手の絵 ----
+var TURN = -1;  // 手首の + が、正面の絵でどちらへ回るか。実物と見比べて決める
+// 正面から見た手。親指は動かない。h = 人差し指と中指、k = 薬指と小指、t = 手首、o = 濃さ (大きな絵にはない)
+function hand(h, k, t, o) {
+  var back = '', front = '';
+  [[62, 98, 58, -7, h], [86, 90, 68, -2, h], [110, 92, 63, 3, k], [133, 102, 50, 9, k]].forEach(function (f) {
+    var b = f[4] / 105, len = f[2] * (1 - b);
+    back += '<rect transform="rotate(' + f[3] * (1 - b) + ' ' + f[0] + ' ' + f[1] + ')" x="' + (f[0] - 10) + '" y="' + (f[1] - len - 6) + '" width="20" height="' + (len + 30) + '" rx="9"/>';
+    if (b > 0.3) front += '<rect x="' + (f[0] - 11) + '" y="' + (f[1] - 8) + '" width="22" height="' + (18 + 32 * b) + '" rx="10" fill="#e3e7ee"/>';
+  });
+  return '<g ' + (o ? 'opacity="' + o : 'id="wrist') + '" transform="rotate(' + TURN * t + ' 100 186)" fill="#fff" stroke="#5b6573" stroke-width="3" stroke-linejoin="round">' + back +
+    '<path d="M52 98Q50 88 62 88L134 90Q146 92 145 106L140 150Q136 176 122 188L76 188Q62 176 56 160L22 122Q12 108 20 102Q28 97 38 106L54 122Z"/>' + front + '</g>';
+}
+var BASE = '<path d="M66 186H134L146 250H54Z" fill="#5fbf4a" stroke="#3d8a2e" stroke-width="3"/><rect x="84" y="204" width="32" height="32" rx="4" fill="#333"/><circle cx="100" cy="220" r="11" fill="#888"/>';
+function drawHand(a) { el('hand').innerHTML = hand(a[0], a[1], a[2]) + BASE; }
+
+// ---- 動き ----
+var group;
+el('kinds').innerHTML = Maker.KINDS.map(function (k) {
+  var head = k.group === group ? '' : '<h3>' + k.group + '</h3>';
+  group = k.group;
+  return head + '<button id="' + k.id + '" aria-pressed="false"><svg viewBox="-70 12 340 232" aria-hidden="true">' + (k.from ? hand.apply(0, k.from.concat(0.3)) : '') +
+    hand.apply(0, k.to.concat(1)) + '</svg>' + k.label + '<small>' + k.hint + '</small></button>';
+}).join('');
+Maker.KINDS.forEach(function (k) {
+  el(k.id).onclick = function () {
+    if (kind) el(kind).setAttribute('aria-pressed', false);
+    el(k.id).setAttribute('aria-pressed', true);
+    kind = k.id;
+    edited = false;
+    var made = Maker.motion(kind, pcm || new Int16Array(24000));
+    if (!pcm) made[0].snd = steps[0].snd;
+    setSteps(made);
+    if (!colored) el('rgb').value = '#' + k.rgb.toLowerCase();
+    el('hand').scrollIntoView({ block: 'center' });
+    start(false);
+  };
+});
+function setSteps(list) {
+  steps = list;
+  drawSteps();
+  el('made').hidden = el('step3').hidden = el('play').disabled = false;
+}
+var AXES = [['h', '人差し指', 0, 105, 5], ['k', '薬指', 0, 105, 5], ['t', '手首', -70, 40, 5], ['ms', '時間 (ミリ秒)', 50, 10000, 100]];
+function drawSteps() {
+  el('steps').innerHTML = steps.slice(0, -1).map(function (s, i) {
+    return '<div class="step"><b>' + (i + 1) + (s.snd ? ' (声が始まる)' : '') + '</b><span></span>' + AXES.map(function (a, j) {
+      var at = '" data-i="' + i + '" data-a="' + j, what = '" aria-label="' + (i + 1) + ' 番目の' + a[1].split(' ')[0] + 'を';
+      return '<div><label for="' + a[0] + i + '">' + a[1] + '</label><div class="num"><button data-by="-1' + at + what + '減らす">−</button>' +
+        '<input type="number" id="' + a[0] + i + at + '" value="' + (s[a[0]] === null ? '' : s[a[0]]) + '" placeholder="そのまま">' +
+        '<button data-by="1' + at + what + '増やす">＋</button></div></div>';
+    }).join('') + '<button class="back add" data-i="' + i + '">下に足す</button><button class="back gone" data-i="' + i + '"' +
+      (steps.length < 3 ? ' disabled' : '') + '>これを消す</button></div>';
+  }).join('');
+  el('msgsteps').textContent = Maker.check(steps);
+}
+function change() {
+  edited = true;
+  stop();
+  el('msgsteps').textContent = Maker.check(steps);
+}
+el('steps').onclick = function (e) {
+  var b = e.target, i = +b.getAttribute('data-i'), a = AXES[b.getAttribute('data-a')];
+  if (b.tagName !== 'BUTTON') return;
+  if (a) {
+    var v = steps[i][a[0]];
+    v = v === null ? 0 : v + b.getAttribute('data-by') * a[4];
+    el(a[0] + i).value = steps[i][a[0]] = Math.max(a[2], Math.min(a[3], v));
+  } else {
+    if (b.classList.contains('add')) steps.splice(++i, 0, { h: null, k: null, t: null, ms: 500, snd: 0 });
+    else {
+      var gone = steps.splice(i, 1)[0];
+      if (gone.snd) steps[0].snd = gone.snd;
+    }
+    drawSteps();
+    // 押したボタンがなくなるので、キーボードの場所を移す
+    el('steps').children[Math.min(i, steps.length - 2)].querySelector('button').focus();
+  }
+  change();
+};
+el('steps').oninput = function (e) {
+  var b = e.target;
+  steps[b.getAttribute('data-i')][AXES[b.getAttribute('data-a')][0]] = b.value === '' ? null : +b.value;
+  change();
+};
+// まちがいがあれば、表と id の所に出す
+function wrong(id) {
+  var why = Maker.check(steps);
+  if (why) {
+    el('more').open = true;
+    say('「動きをくわしく直す」の ' + why, id);
+  }
+  return why;
+}
+
+// ---- 再生 ----
+var MOVE_MS = 200;  // サーボが動き終わるまでの目安
+function pose(ms) {
+  var now = [0, 0, 0], at = 0;
+  for (var i = 0; i < steps.length && ms >= at; i++) {
+    var s = steps[i], last = i === steps.length - 1, part = Math.min(1, (last ? ms - at : Math.min(ms - at, s.ms)) / MOVE_MS);
+    now = [s.h, s.k, s.t].map(function (to, j) { return to === null ? now[j] : now[j] + (to - now[j]) * part; });
+    at += s.ms;
+  }
+  return now;
+}
+var ctx = null, sources = [], turn = 0, playing = false, hearing = false;
+function stop() {
+  turn++;
+  playing = false;
+  sources.forEach(function (s) { s.stop(); });
+  sources = [];
+  drawHand([0, 0, 0]);
+  el('play').innerHTML = '&#9654; もう一度見る';
+  el('hear').innerHTML = '&#9654; この声を聞く';
+}
+// only: 声だけ。手は動かさない
+function start(only) {
+  stop();
+  if (!only && wrong('msgtry')) return;
+  // 音は、押したときにしか始められない
+  ctx = ctx || new Sound();
+  if (ctx.resume) ctx.resume();
+  var begin = ctx.currentTime + 0.1, at = 0, end = 0, mine = turn;
+  (only ? [{ ms: 0, snd: -1 }] : steps).forEach(function (s) {
+    if (s.snd === -1 && pcm) {
+      var n = ctx.createBufferSource(), b = ctx.createBuffer(1, pcm.length, 24000), d = b.getChannelData(0);
+      for (var i = 0; i < pcm.length; i++) d[i] = pcm[i] / 32768;
+      n.buffer = b;
+      n.connect(ctx.destination);
+      n.start(begin + at / 1000);
+      sources.push(n);
+      end = at + pcm.length / 24;
+    }
+    at += s.ms;
+  });
+  end = Math.max(end, at + MOVE_MS);
+  playing = true;
+  hearing = only;
+  el(only ? 'hear' : 'play').innerHTML = '&#9632; 止める';
+  (function frame() {
+    if (mine !== turn) return;
+    var ms = (ctx.currentTime - begin) * 1000;
+    if (ms >= end) return stop();
+    if (!only) drawHand(pose(ms));
+    requestAnimationFrame(frame);
+  })();
+}
+function press(only) { if (playing && hearing === only) stop(); else start(only); }
+el('play').onclick = function () { press(false); };
+el('hear').onclick = function () { press(true); };
+
+// ---- 送る ----
+// 保存する形にする。だめなら id の所に出して、何も返さない
+function packed(to, name, id) {
+  var rgb = el('rgb').value;
+  // 古い Safari では、色の欄が、ただの文字の欄になる
+  if (/^#[0-9a-f]{6}$/i.test(rgb)) return Maker.pack({ id: to, name: name, rgb: rgb.slice(1), steps: steps });
+  say('光の色は、#ff0000 のような形で入れてください', id);
+}
+el('try').onclick = function () {
+  stop();
+  if (wrong('msgtry')) return;
+  var action = packed(140, 'try', 'msgtry');
+  if (!action) return;
+  show('送っています...', '', 'msgtry');
+  post('/custom/try', action).then(function (d) {
+    if (!d.ok) throw d.error;
+    show('動かしました。声は、保存すると鳴ります', 'good', 'msgtry');
+  }).catch(function (e) { say(e, 'msgtry'); });
+};
+
+var slow = null, mine = 0;  // mine: 保存の返事が来なかった番号
+function step(text) {
+  clearTimeout(slow);
+  show(text, '', 'msgsave');
+  slow = setTimeout(function () { show('送れるのを待っています。とものての近くにいてください', '', 'msgsave'); }, 5000);
+}
+function sendVoice(to, voice) {
+  if (!voice) return Promise.resolve(0);
+  if (sent && sent.to === to && sent.voice === voice) return Promise.resolve(sent.number);
+  function progress(percent) { step('声を送っています ' + percent + '%'); }
+  progress(0);
+  return post('/custom/voice?id=' + to, voice, progress).then(function (d) {
+    if (!d.ok) throw d.error;
+    sent = { to: to, voice: voice, number: d.voice };
+    return d.voice;
+  });
+}
+function sendAll(to, voice, action, again) {
+  return sendVoice(to, voice).then(function (number) {
+    step('動きを保存しています');
+    return post('/custom/action?id=' + to + '&voice=' + number, action).catch(function (e) {
+      mine = to;
+      throw e;
+    });
+  }).then(function (d) {
+    if (d.ok) return;
+    // 動きを待つ間に、本体が声を片づけていた
+    if (d.code === 404 && voice && !again) {
+      sent = null;
+      return sendAll(to, voice, action, true);
+    }
+    throw d.error;
+  });
+}
+el('name').onchange = function () {
+  var all = this.value.trim();
+  this.value = Maker.fitName(all);
+  show(this.value === all ? '' : '長いので、入る所までにしました (かな・漢字で 8 文字)', '', 'msgsave');
+};
+el('rgb').onchange = function () { colored = true; };
+el('save').onclick = function () {
+  var name = Maker.fitName(el('name').value.trim()), to = +el('num').value;
+  if (saving) return;
+  if (converting) return say('声を取り出しています。終わってから、もう一度押してください', 'msgsave');
+  if (wrong('msgsave')) return;
+  if (!name) return say('名前を入れてください', 'msgsave');
+  var action = packed(to, name, 'msgsave');
+  if (!action) return;
+  stop();
+  saving = el('save').disabled = true;
+  step('保存しています');
+  // ほかの画面が、先にこの番号を使ったかもしれない
+  (id || mine === to ? Promise.resolve() : loadCustom().then(function (list) {
+    if (free(list, to)) return;
+    openNew(list);
+    throw to + ' 番は、ほかの声に使われました。' + el('num').value + ' 番に変えたので、もう一度「保存」を押してください。';
+  })).then(function () {
+    return sendAll(to, fresh, action);
+  }).then(function () {
+    // saving はそのまま。もう声を受け取らない
+    window.onbeforeunload = null;
+    // 「戻る」でこの画面に来て、同じ番号に上書きしないように
+    location.replace('voices.html#' + to);
+  }).catch(function (e) {
+    saving = el('save').disabled = false;
+    el('save').textContent = 'もう一度保存';
+    say(e, 'msgsave');
+  }).then(function () { clearTimeout(slow); });
+};
+function risk() { return saving ? 'saving' : fresh || converting ? 'voice' : ''; }
+window.onbeforeunload = function (e) {
+  if (!risk()) return;
+  e.preventDefault();
+  return e.returnValue = '保存の途中です';
+};
+
+function free(list, n) { return !list.some(function (c) { return c.id === n; }); }
+function openNew(list) {
+  var h = '';
+  for (var n = 100; n < 140; n++) if (free(list, n)) h += '<option>' + n + '</option>';
+  if (!h) throw 'いっぱいです。使わないものを消してから、作ってください';
+  el('num').innerHTML = h;
+}
+function openOld() {
+  return getBytes('/custom/action?id=' + id).then(function (b) {
+    if (!b.length) throw 'この番号は、もうありません';
+    var a = Maker.unpack(b);
+    return getBytes('/custom/voice?id=' + id).then(function (v) {
+      // 壊れていたら、ないのと同じ
+      try { if (v.length > 60) pcm = Maker.decodeVoice(v); } catch (e) {}
+      if (pcm) show('今の声は ' + (pcm.length / 24000).toFixed(1) + ' 秒です。', '', 'msgfile');
+      else if (a.steps.some(function (s) { return s.snd === -1; })) say(lost = '声が見つかりません。もう一度、声を入れると直ります。', 'msgfile');
+      else show('声は入っていません。', '', 'msgfile');
+      chosen(!!pcm);
+      el('title').textContent = '「' + a.name + '」を直す';
+      el('name').value = a.name;
+      el('rgb').value = '#' + a.rgb.toLowerCase();
+      el('num').innerHTML = '<option>' + id + '</option>';
+      el('num').disabled = el('numnote').hidden = colored = true;
+      setSteps(a.steps);
+      el('step2').hidden = false;
+    });
+  });
+}
+drawHand([0, 0, 0]);
+loadCustom().then(function (list) {
+  if (!list.ready) throw '追加用の ROM が読めないので、今は作れません。とものての電源を入れ直してください';
+  return id ? openOld() : openNew(list);
+}).then(function () {
+  el('limit').textContent = limit();
+  showRec(location.hostname);
+  el('step1').hidden = false;
+  show('');
+  if (!waiting) return;
+  if (window.opener && !opener.closed) opener.postMessage({ tomonote: 'ready' }, FROM);
+  else say('声が届いていません。録音の画面で「声をファイルに保存する」を押して、そのファイルをここで選んでください。', 'msgfile');
+}).catch(function (e) { say(typeof e === 'string' ? e : stuck('つながりません。上の「つなぎ直す」を押してください')); });
+</script></body></html>

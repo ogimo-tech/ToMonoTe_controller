@@ -1,0 +1,1051 @@
+<!DOCTYPE html><!-- tools/build_make_page.py が作った。手で直さない --><html lang="ja"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>とものて 声と動き</title><link rel="icon" href="data:,">
+<style>/* 色と形は v1 と同じ。押す所は高さ 44px 以上 */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font-family:-apple-system,'Helvetica Neue','Hiragino Sans',Arial,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#f5f5f5;color:#333;line-height:1.5}
+h1{font-size:1.2em;text-align:center;margin:4px 0 12px}
+h2{font-size:1em;color:#555;border-bottom:1px solid #ccc;padding-bottom:4px;margin:22px 0 8px}
+p{margin:8px 0}
+button,.btn{min-height:44px;padding:10px 16px;font-size:1em;border:none;border-radius:6px;background:#4a90e2;color:#fff;cursor:pointer;text-decoration:none;text-align:center;font-family:inherit}
+button:active{background:#357abd}
+.btn.save,button.save{background:#2e8b32}
+button.back,.btn.back{background:#707070}
+button.danger{background:#c62828}
+button.hold{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background-image:linear-gradient(#0006,#0006);background-repeat:no-repeat;background-size:0 100%}
+button.hold.holding{background-size:100% 100%;transition:background-size 2s linear}
+button:disabled{background:#bbb}
+select,input[type=text],input[type=password],input[type=number]{min-height:44px;width:100%;min-width:0;padding:8px;font-size:16px;border-radius:6px;border:1px solid #aaa;background:#fff;color:#333;font-family:inherit}
+select:disabled{background:#eee;color:#999}
+.row{display:flex;align-items:center;gap:8px;margin:8px 0}
+.row>label:first-child{width:3em;text-align:right;color:#555;flex-shrink:0}
+.wide>label:first-child{width:9.5em;text-align:left}
+.row .unit{flex-shrink:0;width:3.2em;color:#555}
+.btns{display:flex;gap:8px;margin-top:16px}
+.btns>*{flex:1;padding:10px 4px;display:flex;align-items:center;justify-content:center}
+.choice{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 10px;margin:6px 0;border:1px solid #ccc;border-radius:6px;background:#fff}
+.choice input{width:22px;height:22px;flex-shrink:0;margin:0}
+.note{color:#666;font-size:.9em}
+.warn{background:#fff3cd;border:1px solid #e0b100;border-radius:6px;padding:10px;font-size:.95em}
+div.warn{margin:8px 0 12px}
+.msg{text-align:center;min-height:1.6em;margin-top:12px;color:#666}
+.msg.bad{color:#b71c1c;font-weight:bold}
+.msg.good{color:#1b6e20;font-weight:bold}
+.card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:4px 12px 12px;margin:14px 0}
+.card h2{margin-top:10px}
+.list a{display:flex;align-items:center;min-height:56px;padding:8px 14px;margin:8px 0;background:#fff;border:1px solid #ccc;border-radius:8px;color:#1a4a8a;text-decoration:none;font-size:1.05em}
+.list small{display:block;color:#666}
+table{width:100%;border-collapse:collapse;font-size:.95em}
+td{padding:7px 4px;border-bottom:1px solid #e3e3e3;vertical-align:top}
+td:last-child{text-align:right;word-break:break-word}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big div{background:#fff;border:3px solid #999;border-radius:8px;padding:8px;text-align:center}
+.big b{display:block;font-size:2.3em;line-height:1.2}
+.big .ok{border-color:#2e8b32}
+.big .ng{border-color:#c62828}
+.dot{width:18px;height:18px;border-radius:50%;border:1px solid #888;flex-shrink:0}
+.file{position:relative;display:flex;align-items:center;justify-content:center}
+.file input{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+.file:focus-within{outline:3px solid #f0a000}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kinds h3{grid-column:1/-1;margin:6px 0 -2px;font-size:15px}
+.kinds button{display:flex;flex-direction:column;min-width:0;padding:6px 0 8px;background:#fff;color:#222;border:2px solid #c5ccd6;border-radius:10px;font-size:15px;font-weight:bold;line-height:1.25}
+.kinds svg{width:100%;height:92px}
+.kinds small{margin-top:2px;text-wrap:balance;word-break:auto-phrase;color:#555;font-size:12px;font-weight:normal}
+.kinds button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
+.ver{text-align:center;color:#757575;font-size:.75em;margin-top:24px}
+@media(min-width:700px){body{max-width:640px;font-size:1.1em}}
+</style>
+<style>
+body{max-width:none;min-height:100vh;min-height:100dvh;padding:0;display:flex;flex-direction:column}
+/* 枠を出している間は、帯を残して、枠の中だけが動く */
+body.on{height:100vh;height:100dvh;overflow:hidden}
+.top{position:relative;display:flex;align-items:center;gap:8px;min-height:60px;padding:8px 12px;background:#1a4a8a;color:#fff}
+.top>div{flex:1;min-width:0}
+.top b,.top small{display:block;overflow-wrap:break-word;line-height:1.35}
+.top button{flex-shrink:0;background:#fff3}
+.top button:disabled{color:#fff9}
+.lamp{flex-shrink:0;width:12px;height:12px;border-radius:50%;background:#aaa}
+.lamp.good{background:#5fe36b}
+.lamp.bad{background:#ff6b5e}
+#bar{position:absolute;left:0;bottom:0;height:4px;width:0;background:#5fe36b}
+.sure{padding:8px 16px 12px;background:#fff3cd;border-bottom:1px solid #e0b100}
+.sure .btns{margin-top:8px}
+.in{width:100%;max-width:480px;margin:0 auto;padding:6px 16px 16px}
+.full{display:block;width:100%}
+.big1{min-height:80px;font-size:1.25em;font-weight:bold}
+.or{text-align:center;color:#666}
+.go{display:flex;align-items:center;min-height:44px;color:#1a4a8a}
+#address{margin-top:10px}
+#room{position:relative;flex:1;min-height:0}
+#room>iframe,#over{position:absolute;left:0;top:0;width:100%;height:100%;border:0}
+#over{display:flex;flex-direction:column;background:#eef4ff}
+#room.calm::after{content:'';position:absolute;left:0;top:0;width:100%;height:100%}
+#over>iframe{flex:1;width:100%;border:0}
+#over>div{display:flex;justify-content:flex-end;padding:8px 12px 0}
+@media(min-width:700px){body{font-size:1.1em}.in{max-width:640px}}
+</style></head><body>
+<header class="top"><span class="lamp" id="lamp"></span>
+<div><div role="status"><b id="who">つながっていません</b><small id="how"></small></div><small id="load"></small></div>
+<button id="cut" hidden>切る</button><button id="again" hidden>つなぎ直す</button><i id="bar"></i></header>
+<div class="sure" id="sure" role="alertdialog" aria-labelledby="ask" hidden><b id="ask"></b>
+<div class="btns"><button id="stay"></button><button class="danger" id="leave"></button></div></div>
+<div class="sure" id="far" hidden><div role="status" id="help"></div>
+<div class="btns"><button class="back" id="other">ほかのとものてを選ぶ</button></div></div>
+<main class="in" id="start"><h1>とものて 声と動き</h1>
+<div id="choose" hidden><p>とものての電源を入れて、近くで押してください。</p>
+<button class="full big1" id="pick">とものてを選ぶ</button>
+<div class="msg" role="status" id="msg"></div>
+<p class="note">一覧に出ないときは、とものての電源を確かめて、ほかのスマホやコントローラの Bluetooth を切ってください。</p>
+<p class="note">Bluetooth が使えないときは、<a class="go" href="../voice/">番号を入れて Wi-Fi で送る</a></p></div>
+<div id="none" hidden><div class="warn" id="why"></div>
+<div id="ios" hidden><button class="full" id="copy">このページのアドレスをコピー</button>
+<input type="text" id="address" readonly aria-label="このページのアドレス" hidden>
+<div class="msg" role="status" id="copied"></div>
+<p class="or">または</p></div>
+<a class="btn back full" href="../voice/">番号を入れて Wi-Fi で送る</a></div>
+<div id="framed" hidden><p class="warn">この画面は、ほかのページの中では使えません。</p>
+<a class="btn full" href="index.html" target="_blank" rel="noopener">新しい画面で開く</a></div>
+</main>
+<div id="room" hidden><div id="over" role="dialog" aria-modal="true" aria-label="録音" hidden><div><button class="back" id="shut">閉じる</button></div></div></div>
+<script>// とものての Bluetooth の通り道 (書く口と知らせる口) に、普通の HTTP の頼みを流す部品。
+// 形は docs/plans/2026-12-27-ble-make.md の「通り道の形」。本体の側は xiao/lib/netlogic/ble_stream.cpp。
+// 公開ページの HTML の中に、そのまま入れる (外のものは読まない)。
+var Link = (function () {
+  'use strict';
+
+  var SERVICE = 'b1e00030-5011-4b52-8e2d-9b1c3d4e5f60';
+  var WRITE_ID = 'b1e00033-5011-4b52-8e2d-9b1c3d4e5f60';
+  var NOTIFY_ID = 'b1e00034-5011-4b52-8e2d-9b1c3d4e5f60';
+  var OPEN = 1, DATA = 2, CLOSE = 3, GOT = 4;
+  var VERSION = 1;
+  var GOT_EVERY = 512;
+  var NAME = 'ToMonoTe-BLE-';
+
+  // idleMs: 答えが進まないまま待つ長さ。patientMs: 本体が読むのを止めている間 (追加の声が鳴っている間)。
+  // openMs: つなぎ終えるまでの長さ。
+  // retryMs: 「前の処理が終わっていない」と言われたときの待ち。試験で短くするために、外から替えられる
+  var DEFAULTS = { idleMs: 20000, patientMs: 70000, retryMs: 50, retries: 5, openMs: 30000 };
+
+  var TEXT = {
+    lost: 'つながりが切れました。とものてを選び直してください',
+    old: 'このとものてのソフトは古く、Bluetooth で声を入れられません',
+    slow: '本体の答えが止まりました。もう一度試してください',
+    busy: 'ほかのスマホが、とものてを使っています',
+    gap: '届いたものが途中で抜けました。もう一度試してください',
+    short: '答えが途中で終わっています。もう一度試してください',
+    cut: '本体が途中で切りました。もう一度試してください',
+    write: '本体に送れませんでした。もう一度試してください',
+    abort: '中止しました'
+  };
+
+  function problem(code, text) {
+    var e = new Error(text || TEXT[code] || code);
+    e.code = code;
+    return e;
+  }
+
+  function noop() {}
+
+  function sleep(ms) {
+    return new Promise(function (done) { setTimeout(done, ms); });
+  }
+
+  // 機械ごとの、今の持ち主 (生きている link か、つなぎ中の open)。死んだら自分で外れる。
+  // 同じ機械を選び直したとき前のつながりの耳を外すためと、遅れて着いた connect を持ち主なしで放さないため
+  var links = new WeakMap();
+
+  function hostOf(name) {
+    return 'tomonote-' + String(name || '').slice(-4).toLowerCase() + '.local';
+  }
+
+  function utf8(text) {
+    return new TextEncoder().encode(text);
+  }
+
+  function bytesOf(body) {
+    if (body === undefined || body === null) return new Uint8Array(0);
+    if (typeof body === 'string') return utf8(body);
+    var tag = Object.prototype.toString.call(body);
+    if (tag === '[object ArrayBuffer]') return new Uint8Array(body);
+    if (ArrayBuffer.isView(body)) return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+    if (tag === '[object URLSearchParams]') return utf8(body.toString());
+    throw problem('body', '送れない形の中身です');
+  }
+
+  function join(parts, size) {
+    var out = new Uint8Array(size), at = 0;
+    for (var i = 0; i < parts.length; i++) {
+      out.set(parts[i], at);
+      at += parts[i].length;
+    }
+    return out;
+  }
+
+  function latin1(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return s;
+  }
+
+  function endOfHead(bytes) {
+    for (var i = 0; i + 3 < bytes.length; i++) {
+      if (bytes[i] === 13 && bytes[i + 1] === 10 && bytes[i + 2] === 13 && bytes[i + 3] === 10) return i;
+    }
+    return -1;
+  }
+
+  // 答えは Content-Length つきの HTTP/1.1。長さが合わなければ失敗
+  function parseAnswer(raw) {
+    var end = endOfHead(raw);
+    if (end < 0) throw problem('short');
+    var head = latin1(raw.subarray(0, end));
+    var status = /^HTTP\/1\.1 (\d{3})/.exec(head);
+    var length = /\r\ncontent-length: *(\d+)/i.exec(head);
+    if (!status || !length || raw.length - end - 4 !== Number(length[1])) throw problem('short');
+    return { status: Number(status[1]), bytes: raw.slice(end + 4) };
+  }
+
+  function requestBytes(o, host) {
+    var method = (o.method || 'GET').toUpperCase();
+    var body = bytesOf(o.body);
+    var head = method + ' ' + o.path + ' HTTP/1.1\r\nHost: ' + host + '\r\n';
+    var given = {}, k;
+    for (k in (o.headers || {})) given[k.toLowerCase()] = o.headers[k];
+    if (method === 'POST') {
+      // 本体は、自分の画面から来た POST だけを受ける
+      head += 'Origin: http://' + host + '\r\n';
+      head += 'Content-Type: ' + (given['content-type'] ||
+        (typeof o.body === 'string' ? 'text/plain;charset=UTF-8' : 'application/octet-stream')) + '\r\n';
+      head += 'Content-Length: ' + body.length + '\r\n';
+    }
+    var top = utf8(head + '\r\n');
+    return join([top, body], top.length + body.length);
+  }
+
+  function frame(kind, size) {
+    var f = new Uint8Array(size);
+    f[0] = kind;
+    return f;
+  }
+
+  // 1 本のつながり。start() が済むまで、外には出さない
+  function build(device, opt) {
+    var dead = false, closing = false;
+    var characteristic = null, writeFn = null;
+    var waiters = [];
+    var tail = Promise.resolve(), writeTail = Promise.resolve();
+    var talk = null;
+    var link = { onlost: null };
+
+    function lostError() {
+      return problem('lost');
+    }
+
+    // 待っているものを、切れたときに必ず失敗させる。Android では、切れた後も書き込みが終わらないことがある
+    function guard(p) {
+      return new Promise(function (done, fail) {
+        if (dead) return fail(lostError());
+        var w = { fail: fail };
+        waiters.push(w);
+        function leave() {
+          var i = waiters.indexOf(w);
+          if (i >= 0) waiters.splice(i, 1);
+        }
+        p.then(function (v) { leave(); done(v); }, function (e) { leave(); fail(e); });
+      });
+    }
+
+    // 書き込みの終わりを待つ。時間内に終わらない・頼みが中止された、のどちらでも抜ける
+    function put(t, bytes) {
+      return new Promise(function (done, fail) {
+        var id = setTimeout(function () {
+          // つながったまま書き込みが返らないと、後の頼みも全部待たされる。切って、つなぎ直してもらう
+          hangUp();
+          fail(lostError());
+        }, opt.patientMs);
+        t.cancel = function (e) { clearTimeout(id); fail(e); };
+        send(bytes).then(function (v) { clearTimeout(id); done(v); }, function (e) { clearTimeout(id); fail(e); });
+      });
+    }
+
+    function hangUp() {
+      if (dead) return;
+      var tell = !closing;
+      lose();
+      detachListeners();
+      try { device.gatt.disconnect(); } catch (e) { /* もう切れている */ }
+      if (tell && typeof link.onlost === 'function') {
+        try { link.onlost(); } catch (e) { setTimeout(function () { throw e; }); }
+      }
+    }
+
+    function wakeTalk() {
+      if (talk) {
+        talk.dirty = true;
+        if (talk.wake) talk.wake();
+      }
+    }
+
+    function lose() {
+      if (dead) return;
+      dead = true;
+      if (links.get(device) === owner) links.delete(device);
+      var list = waiters;
+      waiters = [];
+      list.forEach(function (w) { w.fail(lostError()); });
+      wakeTalk();
+    }
+
+    function detachListeners() {
+      device.removeEventListener('gattserverdisconnected', onDisconnect);
+      if (characteristic) characteristic.removeEventListener('characteristicvaluechanged', onValue);
+    }
+
+    function onDisconnect() {
+      // close の後すぐつなぎ直したとき、前のつながりの切れた知らせが遅れて来る。今つながっているなら、それは古い知らせ
+      if (dead || device.gatt.connected) return;
+      hangUp();
+    }
+
+    function onValue(ev) {
+      if (dead || !talk) return;
+      var v = ev.target.value;
+      hear(talk, new Uint8Array(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)));
+    }
+
+    // 頼みを出す前に来たものは、前の頼みの残り。OPENED から後だけが、この頼みのもの
+    function hear(t, b) {
+      if (t.wrong || t.closed >= 0) return;
+      var kind = b[0];
+      if (kind === OPEN && b.length >= 6) {
+        if (t.opened) return;
+        if (b[1] !== VERSION) {
+          t.wrong = problem('old');
+        } else {
+          t.opened = true;
+          t.window = b[2] | b[3] << 8;
+          t.piece = b[4] | b[5] << 8;
+        }
+      } else if (kind === CLOSE && b.length >= 2) {
+        if (t.opened || b[1] === 1) t.closed = b[1];
+        else return;
+      } else if (!t.opened) {
+        return;
+      } else if (kind === DATA && b.length >= 3) {
+        if ((b[1] | b[2] << 8) !== t.inNext) {
+          t.wrong = problem('gap');
+        } else {
+          t.inNext = (t.inNext + 1) & 0xFFFF;
+          t.chunks.push(b.subarray(3));
+          t.size += b.length - 3;
+          sniff(t);
+        }
+      } else if (kind === GOT && b.length >= 5) {
+        var total = (b[1] | b[2] << 8 | b[3] << 16 | b[4] << 24) >>> 0;
+        if (total < t.got || total > t.sent) t.wrong = problem('gap', '読み終えた数が合いません');
+        else t.got = total;
+      } else {
+        return;
+      }
+      t.mark = Date.now();
+      t.dirty = true;
+      if (t.wake) t.wake();
+    }
+
+    // 答えの割合を出すため、頭が届いたら全体の長さを知る
+    function sniff(t) {
+      if (t.total >= 0 || t.size > 4096) return;
+      var all = join(t.chunks, t.size), end = endOfHead(all);
+      if (end < 0) return;
+      var m = /\r\ncontent-length: *(\d+)/i.exec(latin1(all.subarray(0, end)));
+      if (m) t.total = end + 4 + Number(m[1]);
+    }
+
+    function writeOnce(bytes) {
+      var tries = 0;
+      function once() {
+        var p;
+        try { p = Promise.resolve(writeFn(bytes)); } catch (e) { p = Promise.reject(e); }
+        return p.catch(function (e) {
+          if (!dead && tries < opt.retries && !(device.gatt && device.gatt.connected === false)) {
+            tries++;
+            return sleep(opt.retryMs).then(once);
+          }
+          throw problem(device.gatt && device.gatt.connected === false ? 'lost' : 'write');
+        });
+      }
+      return once();
+    }
+
+    // 書き込みは 1 つずつ、頼まれた順に。CLOSE の後の OPEN が、追い越さないように
+    function send(bytes) {
+      var p = writeTail.then(function () {
+        if (dead) throw lostError();
+        return writeOnce(bytes);
+      });
+      writeTail = p.catch(noop);
+      return guard(p);
+    }
+
+    function report(t) {
+      var up = Math.min(100, Math.floor(t.got * 100 / t.say.length));
+      var down = t.total > 0 ? Math.min(100, Math.floor(t.size * 100 / t.total)) : 0;
+      push(t, up, down);
+    }
+
+    function push(t, up, down) {
+      up = Math.max(up, t.up);
+      down = Math.max(down, t.down);
+      if (up === t.up && down === t.down && !t.first) return;
+      t.up = up;
+      t.down = down;
+      t.first = false;
+      if (t.progress) {
+        try { t.progress(up, down); } catch (e) { setTimeout(function () { throw e; }); }
+      }
+    }
+
+    function wait(t) {
+      var limit = (t.sent > t.got ? opt.patientMs : opt.idleMs) - (Date.now() - t.mark);
+      if (limit <= 0) return Promise.reject(problem('slow'));
+      if (t.dirty) {
+        t.dirty = false;
+        return Promise.resolve();
+      }
+      return new Promise(function (done) {
+        var id = setTimeout(finish, limit);
+        function finish() {
+          clearTimeout(id);
+          t.wake = null;
+          t.dirty = false;
+          done();
+        }
+        t.wake = finish;
+      });
+    }
+
+    async function run(o) {
+      if (dead) throw lostError();
+      if (o.signal && o.signal.aborted) throw problem('abort');
+      var t = {
+        say: requestBytes(o, hostOf(device.name)), progress: o.progress,
+        opened: false, window: 0, piece: 0, sent: 0, got: 0, out: 0, inNext: 0,
+        chunks: [], size: 0, told: 0, total: -1, closed: -1, wrong: null,
+        mark: Date.now(), dirty: false, wake: null, up: 0, down: 0, first: true
+      };
+      var onAbort = function () {
+        t.wrong = problem('abort');
+        t.dirty = true;
+        if (t.wake) t.wake();
+        if (t.cancel) t.cancel(t.wrong);
+      };
+      if (o.signal) o.signal.addEventListener('abort', onAbort);
+      talk = t;
+      try {
+        await put(t, Uint8Array.of(OPEN));
+        for (;;) {
+          if (dead) throw lostError();
+          if (t.wrong) throw t.wrong;
+          report(t);
+          if (t.closed >= 0) break;
+          // 受けた分は、512 B ごとにだけ知らせる (空になったときは、知らせない)
+          if (t.size - t.told >= GOT_EVERY) {
+            t.told = t.size;
+            var g = frame(GOT, 5);
+            g[1] = t.told; g[2] = t.told >> 8; g[3] = t.told >> 16; g[4] = t.told >> 24;
+            await put(t, g);
+            continue;
+          }
+          if (t.opened && t.sent < t.say.length) {
+            // 小さく切ると、本体のためる所の、1 回ごとの頭の分があふれる。空きが足りなければ待つ
+            var n = Math.min(t.piece, t.say.length - t.sent);
+            if (n > 0 && t.sent + n - t.got <= t.window) {
+              var d = frame(DATA, 3 + n);
+              d[1] = t.out; d[2] = t.out >> 8;
+              d.set(t.say.subarray(t.sent, t.sent + n), 3);
+              t.out = (t.out + 1) & 0xFFFF;
+              t.sent += n;
+              await put(t, d);
+              continue;
+            }
+          }
+          await wait(t);
+        }
+        if (t.closed !== 0) {
+          throw problem(t.closed === 1 ? 'busy' : t.closed === 2 ? 'gap' : 'cut');
+        }
+        var answer = parseAnswer(join(t.chunks, t.size));
+        push(t, 100, 100);
+        return answer;
+      } catch (e) {
+        // 本体が閉じた後と、切れた後には送らない
+        if (!dead && t.closed < 0) send(Uint8Array.of(CLOSE)).catch(noop);
+        throw e;
+      } finally {
+        if (o.signal) o.signal.removeEventListener('abort', onAbort);
+        t.cancel = null;
+        if (t.wake) t.wake();
+        if (talk === t) talk = null;
+      }
+    }
+
+    link.ask = function (o) {
+      if (dead || closing) return Promise.reject(lostError());
+      var p = tail.then(function () { return run(o); });
+      tail = p.catch(noop);
+      if (!o.signal) return p;
+      return new Promise(function (done, fail) {
+        function early() { fail(problem('abort')); }
+        if (o.signal.aborted) return early();
+        o.signal.addEventListener('abort', early);
+        p.then(done, fail).then(function () { o.signal.removeEventListener('abort', early); });
+      });
+    };
+
+    link.close = function () {
+      if (dead) return;
+      closing = true;
+      lose();
+      detachListeners();
+      try { device.gatt.disconnect(); } catch (e) { /* もう切れている */ }
+    };
+
+    // 同じ機械の選び直しで、前のつながりを静かに捨てる (切るのは、新しいほうの connect)
+    function detach() {
+      if (dead) return;
+      closing = true;
+      lose();
+      detachListeners();
+    }
+
+    async function start() {
+      function wrap(old) {
+        return function (e) {
+          // 自分の失敗は文字の code。ブラウザーの DOMException の code は数 (NotFoundError は 8)
+          if (e && typeof e.code === 'string') throw e;
+          throw problem(old && e && e.name === 'NotFoundError' ? 'old' : 'lost');
+        };
+      }
+      var connecting = Promise.resolve(device.gatt.connect());
+      // 時間切れや中止の後に着いた connect は、持ち主がいなければ放す。
+      // つながったままだと、本体は広告を止め、どの一覧からも消える
+      connecting.then(function () {
+        if (dead && !links.has(device)) {
+          try { device.gatt.disconnect(); } catch (e) { /* もう切れている */ }
+        }
+      }, noop);
+      var server = await guard(connecting).catch(wrap());
+      // つなぎ中に、前のつながりの切れた知らせが来ても、巻き込まれないように。つないだ後で聞き始める
+      device.addEventListener('gattserverdisconnected', onDisconnect);
+      if (!device.gatt.connected) throw lostError();
+      var service = await guard(Promise.resolve(server.getPrimaryService(SERVICE))).catch(wrap(true));
+      var write = await guard(Promise.resolve(service.getCharacteristic(WRITE_ID))).catch(wrap(true));
+      var notify = await guard(Promise.resolve(service.getCharacteristic(NOTIFY_ID))).catch(wrap(true));
+      var methods = ['writeValueWithoutResponse', 'writeValueWithResponse', 'writeValue'];
+      var method = methods.filter(function (m) { return typeof write[m] === 'function'; })[0];
+      if (!method) throw problem('old');
+      writeFn = function (bytes) { return write[method](bytes); };
+      characteristic = notify;
+      notify.addEventListener('characteristicvaluechanged', onValue);
+      await guard(Promise.resolve(notify.startNotifications())).catch(wrap());
+    }
+
+    var owner = { link: link, start: start, detach: detach };
+    return owner;
+  }
+
+  async function open(device, options) {
+    var opt = {}, k;
+    for (k in DEFAULTS) opt[k] = options && options[k] !== undefined ? options[k] : DEFAULTS[k];
+    var old = links.get(device);
+    if (old) old.detach();
+    var b = build(device, opt);
+    links.set(device, b);
+    // つなぎ終わらないまま待たせない。detach で、待っているものが lost で失敗する
+    var timer = setTimeout(function () { b.detach(); }, opt.openMs);
+    try {
+      await b.start();
+    } catch (e) {
+      // 後から始めた open があれば、つながりは、そちらのもの
+      var newer = links.has(device) && links.get(device) !== b;
+      b.detach();
+      if (!newer) {
+        try { device.gatt.disconnect(); } catch (_) { /* もう切れている */ }
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+    return b.link;
+  }
+
+  function pathOf(url) {
+    var p = String(url).replace(/^[a-z]+:\/\/[^\/]*/i, '');
+    return p.charAt(0) === '/' ? p : '/' + p;
+  }
+
+  // 画面が使う分だけの fetch
+  function fetchFor(link) {
+    return function (url, init) {
+      init = init || {};
+      return link.ask({
+        method: init.method || 'GET', path: pathOf(url), body: init.body, headers: init.headers, signal: init.signal
+      }).then(function (a) {
+        return {
+          ok: a.status >= 200 && a.status < 300,
+          status: a.status,
+          text: function () { return Promise.resolve(new TextDecoder().decode(a.bytes)); },
+          json: function () {
+            return Promise.resolve().then(function () { return JSON.parse(new TextDecoder().decode(a.bytes)); });
+          },
+          arrayBuffer: function () {
+            return Promise.resolve(a.bytes.buffer.slice(a.bytes.byteOffset, a.bytes.byteOffset + a.bytes.length));
+          }
+        };
+      });
+    };
+  }
+
+  // 画面が使う分だけの XMLHttpRequest (送った量が分かるのは、これだけ)
+  function xhrFor(link) {
+    function X() {
+      this.upload = { onprogress: null };
+      this.timeout = 0;
+      this.status = 0;
+      this.responseText = '';
+      this.readyState = 0;
+      this.onload = this.onerror = this.ontimeout = this.onabort = null;
+      this._headers = {};
+    }
+    X.prototype.open = function (method, url) {
+      this._method = method;
+      this._path = pathOf(url);
+      this.readyState = 1;
+    };
+    X.prototype.setRequestHeader = function (name, value) {
+      this._headers[name] = value;
+    };
+    X.prototype.abort = function () {
+      this._aborted = true;
+      if (this._ctl) this._ctl.abort();
+    };
+    X.prototype.send = function (body) {
+      // timeout は受けるだけ。止まったかどうかは、ask (20 秒・70 秒) と本体 (120 秒) が決める。
+      // 遅いスマホの、進んでいる送りを、合計の時間で切らないため
+      var self = this, timedOut = false;
+      var ctl = this._ctl = new AbortController();
+      function call(name, ev) {
+        var f = self[name];
+        if (typeof f !== 'function') return;
+        try { f.call(self, ev || {}); } catch (e) { setTimeout(function () { throw e; }); }
+      }
+      link.ask({
+        method: this._method, path: this._path, body: body, headers: this._headers, signal: ctl.signal,
+        progress: function (up) { var f = self.upload.onprogress; if (f) f({ lengthComputable: true, loaded: up, total: 100 }); }
+      }).then(function (a) {
+        self.status = a.status;
+        self.responseText = new TextDecoder().decode(a.bytes);
+        self.readyState = 4;
+        call('onload');
+      }, function (e) {
+        timedOut = e && e.code === 'slow';
+        self.readyState = 4;
+        call(timedOut ? 'ontimeout' : self._aborted ? 'onabort' : 'onerror');
+      });
+    };
+    return X;
+  }
+
+  return {
+    SERVICE: SERVICE,
+    NAME: NAME,
+    open: open,
+    fetchFor: fetchFor,
+    xhrFor: xhrFor,
+    hostOf: hostOf
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = Link;
+</script>
+<script>
+(function () {
+'use strict';
+var RECORDER = new URL('../voice/', location.href).href;
+var CALM = 500;    // 画面が替わった直後は押しても効かない。続けて 2 回押した指が、同じ所に出た次のボタンに当たらないように
+var LONG = 1000;   // これより長い頼みの間は、帯に進み具合を出す
+var NEAR = 'とものての近くで「つなぎ直す」を押してください';
+var FAR = 'つながらないときは、とものての電源を確かめて、ほかのスマホやコントローラの Bluetooth を切ってください。';
+var OLD = 'このとものては、Bluetooth で声を入れられません。';
+
+// state: none (選ぶ前)、opening、on、lost (切れた)、again (つなぎ直している)
+// link: 今のつながり、page: 枠に出ている画面、maker: 録音の画面を開いた窓、over: 重ねた録音の画面
+// trying: つないでいる途中の相手、running: 中の画面の、まだ終わらない頼み、act: 聞き返して「はい」のときにすること
+var running = [], act = null, trying = null;
+var state = 'none', changed = 0, device = null, link = null, frame = null, page = null, maker = null, over = null, picking = false, resting = null;
+
+function el(id) { return document.getElementById(id); }
+function calm() { return Date.now() - changed < CALM; }
+// 枠の中は、別の画面。替わった直後だけ、指が届かないようにする
+function rest() {
+  clearTimeout(resting);
+  el('room').className = 'calm';
+  resting = setTimeout(function () { el('room').className = ''; }, CALM);
+}
+function say(text, bad) {
+  el('msg').textContent = text;
+  el('msg').className = 'msg' + (bad ? ' bad' : '');
+}
+
+// far: つなぎ直せなかったとき。案内と、ほかを選ぶ所を出す
+function show(next, how, far) {
+  var at = document.activeElement;
+  if (state !== next) {
+    changed = Date.now();
+    // 前の様子についての問いは、取り下げる。何も消えない
+    answered();
+  }
+  state = next;
+  el('lamp').className = 'lamp' + (next === 'on' ? ' good' : next === 'lost' || next === 'again' ? ' bad' : '');
+  el('who').textContent = next === 'none' ? 'つながっていません' : next === 'on' ? device.name : next === 'lost' ? '切れました' : 'つないでいます...';
+  el('how').textContent = how || '';
+  el('cut').hidden = next !== 'on';
+  el('again').hidden = next !== 'lost' && next !== 'again';
+  el('again').disabled = next === 'again';
+  el('pick').disabled = next === 'opening';
+  el('start').hidden = !!frame;
+  el('room').hidden = !frame;
+  document.body.className = frame ? 'on' : '';
+  el('far').hidden = !far;
+  el('help').textContent = far ? FAR : '';
+  // 隠れた所・押せない所に、キーボードの場所を残さない
+  if (at && at !== document.body && at !== el('again') && at.checkVisibility && at.checkVisibility()) return;
+  var to = next === 'none' ? el('pick') : next === 'on' ? over || frame : next === 'lost' && at !== frame && at !== over ? el('again') : null;
+  if (to) to.focus({ preventScroll: true });
+}
+
+// ---- 聞き返す ----
+// 録音の画面に、まだ使っていない声がある
+function unused() {
+  try { return !!over && over.contentWindow.unused(); } catch (e) { return false; }
+}
+// なくなると困るもの: 'saving' (保存の途中)、'voice' (保存していない声)、'' (ない)
+function risk() {
+  var why = '';
+  // 声を作らない画面には、risk がない。画面を取りに行けなかったときは、触れない
+  try { why = frame.contentWindow.risk(); } catch (e) {}
+  return why || (unused() ? 'voice' : '');
+}
+function ask(text, no, yes, then) {
+  act = then;
+  el('ask').textContent = text;
+  el('stay').textContent = no;
+  el('leave').textContent = yes;
+  el('sure').hidden = false;
+  changed = Date.now();
+  // 帯が増えて、下の画面がずれる
+  rest();
+  el('stay').focus();
+}
+function answered() {
+  if (act) rest();
+  el('sure').hidden = true;
+  act = null;
+}
+el('stay').onclick = function () {
+  if (calm()) return;
+  answered();
+  (over || frame).focus();
+};
+el('leave').onclick = function () {
+  var then = act;
+  if (calm() || !then) return;
+  answered();
+  then();
+};
+// 閉じる・ほかのページへ行く。中の画面だけが替わるときは、中の画面が聞く
+window.addEventListener('beforeunload', function (e) {
+  if (!risk()) return;
+  e.preventDefault();
+  e.returnValue = 'x';
+});
+
+// ---- つながり ----
+var WHY = {
+  busy: 'ほかのスマホが、とものてを使っています。少し待ってから「つなぎ直す」を押してください'
+};
+function lost(code) {
+  link = null;
+  show('lost', WHY[code] || NEAR, !!WHY[code]);
+}
+// 頼みが 1 つでも通らなければ、切って、つなぎ直してもらう。中の画面の「つなぎ直す」の案内が、いつも本当になる
+function drop(code) {
+  var l = link;
+  if (!l) return;
+  lost(code);
+  l.close();
+}
+function open(d) {
+  trying = d;
+  return Link.open(d).then(function (l) {
+    link = l;
+    l.onlost = function () { if (link === l) lost(); };
+  });
+}
+
+// 一覧から選んで、next に渡す。ほかの失敗は fail に、文で渡す
+function choose(next, fail) {
+  picking = true;
+  navigator.bluetooth.requestDevice({ filters: [{ namePrefix: Link.NAME }], optionalServices: [Link.SERVICE] }).then(next, function (e) {
+    if (e.name !== 'NotFoundError') return fail('Bluetooth を使えませんでした。設定で、このブラウザーに Bluetooth を許可してから、もう一度押してください。');
+    // 一覧を閉じただけなら、何も言わない。Bluetooth が「切」のときも、同じ失敗になる
+    if (navigator.bluetooth.getAvailability) return navigator.bluetooth.getAvailability().then(function (can) {
+      if (!can) fail('Bluetooth が「切」になっています。「入」にしてから、もう一度押してください。');
+    }).catch(function () {});
+  }).then(function () { picking = false; });
+}
+// つながった相手の一覧から始める
+function begin() {
+  clear();
+  frame = document.createElement('iframe');
+  frame.title = '声と動き';
+  frame.src = 'voices.html';
+  el('room').insertBefore(frame, el('over'));
+  rest();
+  show('on');
+}
+function clear() {
+  closeOver();
+  answered();
+  if (frame) frame.remove();
+  frame = page = null;
+}
+el('pick').onclick = function () {
+  if (picking || state !== 'none' || calm()) return;
+  say('');
+  choose(function (d) {
+    say('つないでいます。そのままお待ちください...');
+    show('opening');
+    return open(d).then(function () {
+      device = d;
+      say('');
+      begin();
+    }, function (e) {
+      show('none');
+      say(e.code === 'old' ? OLD : 'つながりませんでした。とものての近くで、もう一度押してください。', true);
+    });
+  }, function (text) { say(text, true); });
+};
+
+// 同じ相手へ、一覧を出さずに
+function reopen() {
+  show('again');
+  return open(device).then(function () {
+    show('on');
+    // 開けなかった画面には、残すものがない。読み直す
+    if (page && page.stuck) frame.contentWindow.location.reload();
+  }, function () { show('lost', 'つながりませんでした。' + NEAR, true); });
+}
+el('again').onclick = function () { if (state === 'lost' && !picking && !calm()) reopen(); };
+
+// 中の画面は、ほかの相手につながるまで消さない。選ばなかったり、つながらなかったりしても、声が残るように
+function another() {
+  choose(function (d) {
+    if (d === device || d.id && d.id === device.id) return reopen();
+    show('again');
+    return open(d).then(function () {
+      device = d;
+      begin();
+    }, function (e) {
+      show('lost', NEAR, true);
+      el('help').textContent = e.code === 'old' ? OLD : '選んだとものてに、つながりませんでした。' + FAR;
+    });
+  }, function (text) { el('help').textContent = text; });
+}
+el('other').onclick = function () {
+  if (state !== 'lost' || picking || calm()) return;
+  if (!risk()) return another();
+  ask('まだ保存していない声があります。ほかのとものてを選ぶと、消えます。', 'やめる', '選ぶ', another);
+};
+
+function leave() {
+  var l = link;
+  link = null;
+  if (l) l.close();
+  clear();
+  show('none');
+}
+el('cut').onclick = function () {
+  if (state !== 'on' || calm()) return;
+  var why = risk();
+  if (!why) leave();
+  else if (why === 'saving') ask('保存の途中です。今切ると、保存されません。', '続ける', '切る', leave);
+  else ask('まだ保存していない声があります。切ると、消えます。', '切らない', '切る', leave);
+};
+// つながったままだと、とものては、どのスマホの一覧にも出ない。ほかのアプリへ移っただけでは、来ない知らせ
+window.addEventListener('pagehide', function () {
+  if (link) drop();
+  else if (state === 'opening' || state === 'again') trying.gatt.disconnect();
+});
+
+// ---- 中の画面の頼みを運ぶ ----
+// 頼みは 1 つずつ順番に進む。長くかかっているもののうち、いちばん前のものを帯に出す。
+// 送る割合は、中の画面が文で出す。帯は棒だけ
+function progress() {
+  var t = running.filter(function (t) { return t.late; })[0], percent = t ? (t.post ? t.up : t.down) : 0;
+  el('load').textContent = !t || t.post ? '' : '読み込み中' + (percent ? ' ' + percent + '%' : '');
+  el('bar').style.width = percent + '%';
+}
+function carry(me, o) {
+  var l = link, ctl = new AbortController(), t = { post: o.method === 'POST', late: false, up: 0, down: 0 };
+  if (page !== me || !l) return Promise.reject(new Error('lost'));
+  function stop() { ctl.abort(); }
+  me.gone.signal.addEventListener('abort', stop);
+  if (o.signal) o.signal.addEventListener('abort', stop);
+  running.push(t);
+  var timer = setTimeout(function () {
+    t.late = true;
+    progress();
+  }, LONG);
+  function done() {
+    clearTimeout(timer);
+    running.splice(running.indexOf(t), 1);
+    progress();
+    me.gone.signal.removeEventListener('abort', stop);
+  }
+  return l.ask({
+    method: o.method, path: o.path, body: o.body, headers: o.headers, signal: ctl.signal,
+    progress: function (u, d) {
+      t.up = u;
+      t.down = d;
+      progress();
+      if (o.progress) o.progress(u, d);
+    }
+  }).then(function (a) {
+    done();
+    return a;
+  }, function (e) {
+    done();
+    if (link === l && e.code !== 'abort') drop(e.code);
+    throw e;
+  });
+}
+// 中の画面が、自分の部品を動かす前に呼ぶ。通り道はここにあるので、つなぎ直しても、中の画面は知らなくてよい
+function enter(win) {
+  if (page) page.leave();
+  var me = page = { stuck: false, gone: new AbortController() };
+  var way = { ask: function (o) { return carry(me, o); } }, open = win.open;
+  // 前の画面の頼みが残っていると、長い声を読み終わるまで、次の一覧が出ない
+  me.leave = function () {
+    if (page !== me) return;
+    page = maker = null;
+    me.gone.abort();
+  };
+  win.addEventListener('pagehide', me.leave);
+  win.fetch = Link.fetchFor(way);
+  win.XMLHttpRequest = Link.xhrFor(way);
+  win.open = function (url) {
+    if (String(url).split('?')[0] !== RECORDER) return open.apply(win, arguments);
+    record(url, win);
+    return win;
+  };
+  // 開けなかった画面が、直し方の文を出すときに通る
+  win.stuck = function (text) {
+    if (page === me) {
+      me.stuck = true;
+      drop();
+    }
+    return text;
+  };
+  // 「戻る」で、保存していない声が消えないように。ブラウザーの「閉じますか」は、出ないスマホがある
+  win.document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[href]'), why = a && risk();
+    if (!why) return;
+    e.preventDefault();
+    ask(why === 'saving' ? '保存の途中です。今戻ると、保存されません。' : 'まだ保存していない声があります。戻ると、消えます。', why === 'saving' ? '続ける' : '戻らない', '戻る', function () {
+      win.onbeforeunload = null;
+      win.location.href = a.href;
+    });
+  });
+  // 録音の画面の下で、端末の「戻る」が、この画面に効いてしまったとき
+  win.addEventListener('beforeunload', function (e) {
+    if (page !== me || !unused()) return;
+    e.preventDefault();
+    e.returnValue = 'x';
+  });
+  answered();
+}
+
+// ---- 録音 ----
+function record(url, win) {
+  if (over) return;
+  maker = win;
+  over = document.createElement('iframe');
+  over.allow = 'microphone';
+  over.title = '録音';
+  over.src = url;
+  el('over').hidden = false;
+  el('over').appendChild(over);
+  frame.inert = true;
+  changed = Date.now();
+  // 端末の「戻る」で、下の画面でなく、録音の画面が閉じるように
+  history.pushState({ over: true }, '');
+  over.focus();
+}
+function closeOver() {
+  if (!over) return;
+  over.remove();
+  over = maker = null;
+  answered();
+  frame.inert = false;
+  frame.focus();
+  el('over').hidden = true;
+  rest();
+  if (history.state && history.state.over) history.back();
+}
+function shut() {
+  if (unused()) ask('録った声を、まだ使っていません。閉じると、消えます。', '閉じない', '閉じる', closeOver);
+  else closeOver();
+}
+el('shut').onclick = function () { if (!calm()) shut(); };
+window.addEventListener('popstate', function () {
+  if (!over) return;
+  // 「戻る」は、もう済んでいる。録音の画面を残すなら、次の「戻る」のために、もう一度積む
+  if (unused()) history.pushState({ over: true }, '');
+  shut();
+});
+// 覆いを押しても、キーボードの場所は動かさない
+el('room').onmousedown = function (e) { e.preventDefault(); };
+
+// ---- はじめ ----
+// よその画面の中では、押させない。見えない所に重ねて、押させることができるため
+if (window.top !== window) el('framed').hidden = false;
+else if (navigator.bluetooth) {
+  window.hand = {
+    enter: enter,
+    maker: function () { return maker; },
+    // 呼んだ録音の画面が、自分の仕事を終えてから消す
+    recorded: function () { setTimeout(closeOver); }
+  };
+  el('choose').hidden = false;
+} else {
+  // iPad は、Mac と名乗る
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  el('why').textContent = ios ? 'Safari では Bluetooth が使えません。「Bluefy」というアプリで、このページを開いてください。' : 'このブラウザーでは Bluetooth が使えません。Chrome で開いてください。';
+  el('ios').hidden = !ios;
+  el('none').hidden = false;
+}
+el('copy').onclick = function () {
+  var address = location.origin + location.pathname;
+  Promise.resolve().then(function () { return navigator.clipboard.writeText(address); }).then(function () {
+    el('copied').textContent = 'コピーしました。Bluefy を開いて、アドレスの欄に貼り付けてください。';
+  }, function () {
+    el('address').value = address;
+    el('address').hidden = false;
+    el('copied').textContent = '上のアドレスを長く押して、コピーしてください。';
+  });
+};
+})();
+</script></body></html>

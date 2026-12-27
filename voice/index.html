@@ -62,11 +62,21 @@ function labelOf(origin) {
   var m = /^http:\/\/tomonote-(.{4})\.local$/.exec(origin);
   return m ? m[1].toUpperCase() : origin.replace('http://', '');
 }
+// 同じ出どころの Bluetooth のページ (web/make) に、重ねて出されたとき。声を渡す相手は、そのページが知っている。
+// よその出どころの親は、触ると例外になる
+function holderOf(text, win) {
+  try {
+    var hand = text === win.location.origin && win.parent !== win && win.parent.hand;
+    return hand && typeof hand.maker === 'function' ? hand : null;
+  } catch (e) { return null; }
+}
 function limitOf(text) { return Math.min(10, Math.max(1, parseFloat(text) || 10)); }
 function extOf(type) { return /webm/.test(type) ? 'webm' : /ogg/.test(type) ? 'ogg' : 'm4a'; }
 </script>
 <script>
 var query = new URLSearchParams(location.search), from = homeOrigin(query.get('from')), max = limitOf(query.get('max'));
+var holder = holderOf(query.get('from'), window);
+if (holder) from = location.origin;
 // now: 許可を待つ間と録音の最中、voice: 録れた声、job: 渡している途中
 var now = null, voice = null, job = null, shown = 0, player = new Audio();
 var MIC = {
@@ -136,6 +146,8 @@ function record(r) {
   draw(r);
   view('on');
 }
+// 重ねて出したページ (web/make) が、閉じる前に聞くため
+function unused() { return !!(voice || now && now.at); }
 function passed(r) { return Math.min(max, (Date.now() - r.at) / 1000); }
 // 今の声の大きさ (0〜100)。分からなければ -1
 function levelOf(r) {
@@ -201,6 +213,7 @@ function hear() {
 var LOST = 'スマホが、とものてと同じ Wi-Fi につながっているか確かめてください';
 var GONE = '前の画面がなくなっています。声をファイルに保存して、とものての画面で、そのファイルを選んでください。';
 var SHUT = 'とものての画面を開けませんでした。ブラウザーが、新しい画面を止めているかもしれません。もう一度押してください。';
+var CLOSE = 'この画面を閉じて、もう一度「録音する」を押してください。';
 var MOVED = '。前の画面が「新しく作る」でなくなっていたら、声をファイルに保存して、「新しく作る」でそのファイルを選んでください。';
 var NUMBER = '。番号でつながらないときは、192.168.1.23 のようなアドレスを入れてください。とものての「そのほかの設定」の「家の Wi-Fi」に出ています。';
 function give() {
@@ -210,9 +223,9 @@ function give() {
     return el('num').focus();
   }
   drop();
-  var w = from ? window.opener : window.open(to + '/make#rec', '_blank');
-  if (!w || w.closed) return fail(from ? GONE : SHUT);
-  job = { to: to, win: w, timer: setTimeout(function () { fail(LOST + (from ? MOVED : NUMBER)); }, from ? 10000 : 15000) };
+  var w = holder ? holder.maker() : from ? window.opener : window.open(to + '/make#rec', '_blank');
+  if (!w || w.closed) return fail(holder ? CLOSE : from ? GONE : SHUT);
+  job = { to: to, win: w, timer: setTimeout(function () { fail(holder ? CLOSE : LOST + (from ? MOVED : NUMBER)); }, from ? 10000 : 15000) };
   el('go').disabled = true;
   say(from ? '渡しています...' : 'とものての画面を開いています...');
   if (from) post();
@@ -243,11 +256,12 @@ window.addEventListener('message', function (e) {
   if (e.data.tomonote === 'ready') post();
   // 声を送る前に来たものは、前の受け渡しへの返事
   if (e.data.tomonote === 'got' && job.sent) {
-    try { localStorage.setItem('tomonote-to', job.to); } catch (x) {}
+    if (!holder) try { localStorage.setItem('tomonote-to', job.to); } catch (x) {}
     drop();
     el('save').hidden = true;
     say(from ? '渡しました。前の画面に戻ってください' : '渡しました', 'good');
-    if (from) window.close();
+    if (holder) holder.recorded();
+    else if (from) window.close();
   }
 });
 

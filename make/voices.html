@@ -1,0 +1,307 @@
+<!DOCTYPE html><!-- tools/build_make_page.py が作った。手で直さない --><html lang="ja"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>声と動き</title><style>/* 色と形は v1 と同じ。押す所は高さ 44px 以上 */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font-family:-apple-system,'Helvetica Neue','Hiragino Sans',Arial,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#f5f5f5;color:#333;line-height:1.5}
+h1{font-size:1.2em;text-align:center;margin:4px 0 12px}
+h2{font-size:1em;color:#555;border-bottom:1px solid #ccc;padding-bottom:4px;margin:22px 0 8px}
+p{margin:8px 0}
+button,.btn{min-height:44px;padding:10px 16px;font-size:1em;border:none;border-radius:6px;background:#4a90e2;color:#fff;cursor:pointer;text-decoration:none;text-align:center;font-family:inherit}
+button:active{background:#357abd}
+.btn.save,button.save{background:#2e8b32}
+button.back,.btn.back{background:#707070}
+button.danger{background:#c62828}
+button.hold{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background-image:linear-gradient(#0006,#0006);background-repeat:no-repeat;background-size:0 100%}
+button.hold.holding{background-size:100% 100%;transition:background-size 2s linear}
+button:disabled{background:#bbb}
+select,input[type=text],input[type=password],input[type=number]{min-height:44px;width:100%;min-width:0;padding:8px;font-size:16px;border-radius:6px;border:1px solid #aaa;background:#fff;color:#333;font-family:inherit}
+select:disabled{background:#eee;color:#999}
+.row{display:flex;align-items:center;gap:8px;margin:8px 0}
+.row>label:first-child{width:3em;text-align:right;color:#555;flex-shrink:0}
+.wide>label:first-child{width:9.5em;text-align:left}
+.row .unit{flex-shrink:0;width:3.2em;color:#555}
+.btns{display:flex;gap:8px;margin-top:16px}
+.btns>*{flex:1;padding:10px 4px;display:flex;align-items:center;justify-content:center}
+.choice{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 10px;margin:6px 0;border:1px solid #ccc;border-radius:6px;background:#fff}
+.choice input{width:22px;height:22px;flex-shrink:0;margin:0}
+.note{color:#666;font-size:.9em}
+.warn{background:#fff3cd;border:1px solid #e0b100;border-radius:6px;padding:10px;font-size:.95em}
+div.warn{margin:8px 0 12px}
+.msg{text-align:center;min-height:1.6em;margin-top:12px;color:#666}
+.msg.bad{color:#b71c1c;font-weight:bold}
+.msg.good{color:#1b6e20;font-weight:bold}
+.card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:4px 12px 12px;margin:14px 0}
+.card h2{margin-top:10px}
+.list a{display:flex;align-items:center;min-height:56px;padding:8px 14px;margin:8px 0;background:#fff;border:1px solid #ccc;border-radius:8px;color:#1a4a8a;text-decoration:none;font-size:1.05em}
+.list small{display:block;color:#666}
+table{width:100%;border-collapse:collapse;font-size:.95em}
+td{padding:7px 4px;border-bottom:1px solid #e3e3e3;vertical-align:top}
+td:last-child{text-align:right;word-break:break-word}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big div{background:#fff;border:3px solid #999;border-radius:8px;padding:8px;text-align:center}
+.big b{display:block;font-size:2.3em;line-height:1.2}
+.big .ok{border-color:#2e8b32}
+.big .ng{border-color:#c62828}
+.dot{width:18px;height:18px;border-radius:50%;border:1px solid #888;flex-shrink:0}
+.file{position:relative;display:flex;align-items:center;justify-content:center}
+.file input{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+.file:focus-within{outline:3px solid #f0a000}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kinds h3{grid-column:1/-1;margin:6px 0 -2px;font-size:15px}
+.kinds button{display:flex;flex-direction:column;min-width:0;padding:6px 0 8px;background:#fff;color:#222;border:2px solid #c5ccd6;border-radius:10px;font-size:15px;font-weight:bold;line-height:1.25}
+.kinds svg{width:100%;height:92px}
+.kinds small{margin-top:2px;text-wrap:balance;word-break:auto-phrase;color:#555;font-size:12px;font-weight:normal}
+.kinds button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
+.ver{text-align:center;color:#757575;font-size:.75em;margin-top:24px}
+@media(min-width:700px){body{max-width:640px;font-size:1.1em}}
+</style>
+<style>#msg{position:sticky;bottom:0;background:#f5f5f5;padding:6px;margin:0}#msg:empty{display:none}.card h2{display:flex;align-items:center;gap:8px;color:#333;font-size:1.1em}.card h2 b{flex:1;min-width:0;word-break:break-word}.card .btns{margin-top:0}</style>
+</head><body>
+<h1>声と動き</h1>
+<div class="warn" id="broken" hidden><p>画面の一部を読み込めませんでした。このままでは保存できません。</p><div class="btns"><button onclick="location.reload()">もう一度読み込む</button></div></div>
+<p class="note">家族の声などを入れて、声に合わせて手を動かせます。</p>
+<p class="warn" id="norom" hidden>追加用の ROM が読めないので、今は、声を足す・直す・消すことができません。ほかの声と動きは、いつもどおり使えます。とものての電源を入れ直してください。</p>
+<div class="btns" id="new" hidden><a class="btn save" href="make.html">＋ 新しく作る</a></div>
+<div id="list"></div>
+<p class="note" id="left"></p>
+<div class="msg" id="msg">読み込み中...</div>
+<p class="ver">ToMonoTe Ver <span id="ver">-</span></p>
+<script>try { parent.hand.enter(window); } catch (e) { location.replace('index.html'); }</script><script>// tools/make_names_js.py が actions.json から作った。手で直さない
+var NAMES = {
+  1: "グー",
+  2: "チョキ",
+  3: "パー",
+  4: "ランダム",
+  5: "〇(ピンポン)",
+  6: "×(ブッブー)",
+  7: "おはよう",
+  8: "いってきます",
+  9: "ありがとう",
+  10: "バイバイ",
+  11: "やったー",
+  12: "お願いします",
+  13: "おつかれさま",
+  14: "ただいま",
+  15: "こんにちは",
+  16: "ゲッツ！",
+  17: "なんでやねん",
+  18: "がんばれ",
+  19: "なるほど・それな",
+  20: "いいね",
+  21: "めっちゃおもろいやん",
+  22: "はくしゅ",
+  23: "もういいわ",
+  24: "マリオコイン",
+  25: "どーもー",
+  26: "注目！",
+  27: "先生",
+  28: "遊ぼう！",
+  29: "嬉しい",
+  30: "大好きー！",
+  31: "行く",
+  32: "行かない",
+  33: "ナイス！",
+  34: "どんまい",
+  35: "おめでとう",
+  36: "またお願いします",
+  37: "どうぞー",
+  38: "ねぇねぇ",
+  39: "はい",
+  40: "いいえ",
+  41: "おまかせします",
+  42: "HELLO",
+  43: "OK",
+  44: "THANK YOU",
+  45: "Good Bye",
+  46: "サイコー",
+  47: "いってらっしゃい",
+  48: "がんばるぞ",
+  49: "たすけて",
+  50: "よろしく",
+  51: "いらっしゃいませ"
+};
+</script><script>// どの画面でも使う部品
+function el(id) { return document.getElementById(id); }
+
+function show(text, kind, id) {
+  var m = el(id || 'msg');
+  m.textContent = text;
+  m.className = 'msg' + (kind ? ' ' + kind : '');
+}
+
+// 追加した声の名前は利用者が決めるので、HTML に入れる前に通す
+function html(text) {
+  return String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+}
+
+// 追加した声の一覧。読めるまでは null
+var CUSTOM = null;
+function trusted(items) {
+  return (Array.isArray(items) ? items : []).filter(function (c) {
+    return c && /^\d{1,3}$/.test(String(c.id)) && +c.id >= 1 && +c.id <= 255;
+  }).map(function (c) {
+    return { id: +c.id, name: String(c.name), rgb: /^[0-9a-f]{6}$/i.test(String(c.rgb)) ? String(c.rgb) : '888888', voice: !!c.voice };
+  });
+}
+function loadCustom() {
+  var all = [];
+  function more(from) {
+    return getJson('/custom.json?from=' + from).then(function (d) {
+      all = all.concat(trusted(d.items));
+      if (d.next > from) return more(d.next);
+      all.ready = d.ready;
+      all.left = d.left;
+      all.room = d.room;
+      return CUSTOM = all;
+    });
+  }
+  return more(0);
+}
+// 一覧が読めなくても、ほかは使えるように
+function tryCustom() { return loadCustom().catch(function () {}); }
+
+function nameOf(id) {
+  var c = (CUSTOM || []).filter(function (c) { return c.id === +id; })[0];
+  return c ? c.name : NAMES[id] || String(id);
+}
+
+// 番号の選択肢。none があれば「なし」も入れる
+function options(selected, none, names) {
+  var h = none ? '<option value="0">(なし)</option>' : '', found = none && !selected;
+  function add(n, text) {
+    if (n === selected) found = true;
+    h += '<option value="' + n + '"' + (n === selected ? ' selected' : '') + '>' + n + text + '</option>';
+  }
+  for (var n in NAMES) {
+    n = +n;
+    var name = names && names[n] !== undefined ? names[n] : NAMES[n];
+    if (name !== null || n === selected) add(n, ': ' + (name || NAMES[n]));
+  }
+  (CUSTOM || []).forEach(function (c) { add(c.id, ': ' + html(c.name)); });
+  // 消した番号も残す。選択肢にないと、開いて保存しただけで別の番号に変わる
+  if (!found) add(selected, CUSTOM ? ' （ありません）' : '');
+  return h;
+}
+
+function getJson(url) {
+  return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); });
+}
+
+// ファイルの中身。なければ長さ 0
+function getBytes(url) {
+  return fetch(url, { cache: 'no-store' }).then(function (r) { return r.ok ? r.arrayBuffer() : new ArrayBuffer(0); })
+    .then(function (b) { return new Uint8Array(b); });
+}
+
+// 変える頼み。答えを画面に出し、うまくいったかどうかを返す
+function send(url, body, id, done) {
+  show('保存中...', '', id);
+  return fetch(url, body === undefined ? {} : {
+    method: 'POST', body: body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    show(d.ok ? done || '保存しました' : d.error || '保存できませんでした', d.ok ? 'good' : 'bad', id);
+    return d.ok;
+  }).catch(function () {
+    show('つながりません。上の「つなぎ直す」を押してから、もう一度試してください', 'bad', id);
+    return false;
+  });
+}
+
+// 送った量が分かるのは XMLHttpRequest だけ。progress には % が来る
+function post(url, bytes, progress) {
+  return new Promise(function (done, fail) {
+    var x = new XMLHttpRequest();
+    x.open('POST', url);
+    x.timeout = 70000;
+    if (progress) x.upload.onprogress = function (e) { progress(Math.floor(e.loaded * 100 / e.total)); };
+    x.onerror = x.ontimeout = x.onabort = fail;
+    x.onload = function () {
+      var d;
+      try { d = JSON.parse(x.responseText); } catch (e) { return fail(e); }
+      d.code = x.status;
+      done(d);
+    };
+    x.send(bytes);
+  });
+}
+
+// 長く押したときだけ効くボタン。押している間は色が伸び (style.css の 2 秒)、途中で離すと何もしない
+var HOLD_MS = 2000;
+function holdButton(id, msg, act) {
+  var b = el(id), timer = null;
+  function stop() {
+    clearTimeout(timer);
+    timer = null;
+    b.classList.remove('holding');
+  }
+  function start() {
+    if (timer) return;
+    b.classList.add('holding');
+    timer = setTimeout(function () { stop(); act(); }, HOLD_MS);
+  }
+  function early() {
+    if (timer) show('2 秒、押し続けてください', '', msg);
+    stop();
+  }
+  b.classList.add('hold');
+  b.onpointerdown = function (e) { if (e.button === 0) start(); };
+  b.onpointerup = early;
+  b.onpointerleave = b.onpointercancel = b.onblur = stop;
+  b.oncontextmenu = function () { return false; };
+  b.onkeydown = function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (!e.repeat) start();
+  };
+  b.onkeyup = early;
+}
+
+// 動かす → 終わるまで見る
+var watching = null;
+function go(mode) {
+  if (watching) clearInterval(watching);
+  watching = null;
+  fetch('/action?mode=' + mode).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d.ok) return show('この番号は使えません', 'bad');
+    show('「' + nameOf(d.mode) + '」 実行中...');
+    watching = setInterval(function () {
+      getJson('/status').then(function (s) {
+        if (s.mode !== 0) return;
+        clearInterval(watching);
+        watching = null;
+        show('完了');
+      }).catch(function () { clearInterval(watching); watching = null; });
+    }, 300);
+  }).catch(function () { show('エラー', 'bad'); });
+}
+
+fetch('/version').then(function (r) { return r.text(); }).then(function (v) {
+  if (el('ver')) el('ver').textContent = v;
+}).catch(function () {});
+</script>
+<script>
+function draw(list) {
+  el('norom').hidden = list.ready;
+  el('new').hidden = !list.ready || !list.left;
+  el('left').textContent = !list.ready ? '' : (list.left ? 'あと ' + list.left + ' 個 作れます。' : 'いっぱいです。新しく作るときは、使わないものを消してください。') +
+    (list.length ? '作ったものは、操作パネルやスイッチの番号から選べます。' : '');
+  el('list').innerHTML = list.map(function (c) {
+    return '<div class="card"><h2><span class="dot" style="background:#' + c.rgb + '"></span><b>' + html(c.name) + '</b>' + c.id + ' 番</h2>' +
+      '<div class="btns"><button onclick="go(' + c.id + ')">動かす</button>' + (list.ready ? '<a class="btn back" href="make.html?id=' + c.id + '">直す</a>' +
+      '<button class="danger" id="del' + c.id + '">消す<br>(2 秒長押し)</button>' : '') + '</div></div>';
+  }).join('') || (list.ready ? '<p>まだありません。「新しく作る」を押して、声を入れてください。</p>' : '');
+  if (list.ready) list.forEach(function (c) { holdButton('del' + c.id, 'msg', function () { remove(c); }); });
+}
+function remove(c) {
+  send('/custom/delete?id=' + c.id, '', 'msg', '「' + c.name + '」を消しました').then(function () { return loadCustom().then(draw); }).catch(lost);
+}
+function lost() { show(stuck('つながりません。上の「つなぎ直す」を押してください'), 'bad'); }
+loadCustom().then(function (list) {
+  var saved = +location.hash.slice(1);
+  draw(list);
+  show(saved ? '「' + nameOf(saved) + '」を保存しました。「動かす」で聞けます' : '', 'good');
+  // 開き直したときに、もう一度出さない
+  if (saved) history.replaceState(null, '', 'voices.html');
+}).catch(lost);
+</script></body></html>
