@@ -188,10 +188,14 @@ function getJson(url) {
   return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); });
 }
 
-// ファイルの中身。なければ長さ 0
+// ファイルの中身。なければ長さ 0。409 (今は読めない) は「ない」と違うので、本体の文で失敗にする
 function getBytes(url) {
-  return fetch(url, { cache: 'no-store' }).then(function (r) { return r.ok ? r.arrayBuffer() : new ArrayBuffer(0); })
-    .then(function (b) { return new Uint8Array(b); });
+  return fetch(url, { cache: 'no-store' }).then(function (r) {
+    if (r.status !== 409) return r.ok ? r.arrayBuffer() : new ArrayBuffer(0);
+    return r.json().then(function (d) { return d.error; }).catch(function () {}).then(function (why) {
+      throw why && typeof why === 'string' ? why : '今は読めません。少し待って、もう一度開いてください';
+    });
+  }).then(function (b) { return new Uint8Array(b); });
 }
 
 // 変える頼み。答えを画面に出し、うまくいったかどうかを返す

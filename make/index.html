@@ -898,6 +898,24 @@ function progress() {
   el('load').textContent = !t || t.post ? '' : '読み込み中' + (percent ? ' ' + percent + '%' : '');
   el('bar').style.width = percent + '%';
 }
+// 「動かす」の様子見は、前の答えを待たずに 0.3 秒ごとに来る。つながりが遅いとたまり、次の「動かす」が後ろに並ぶ。
+// まだ終わらないものがあれば、その答えを分け合う
+function look(me, o) {
+  if (!me.look) {
+    var forget = function () { me.look = null; };
+    me.look = carry(me, { method: 'GET', path: o.path });
+    me.look.then(forget, forget);
+  }
+  var shared = me.look, signal = o.signal;
+  if (!signal) return shared;
+  // やめるのは、頼んだ人の分だけ。本体への頼みは、ほかの人のために続ける
+  return new Promise(function (done, fail) {
+    function stop() { fail(Object.assign(new Error('abort'), { code: 'abort' })); }
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop);
+    shared.then(done, fail).then(function () { signal.removeEventListener('abort', stop); });
+  });
+}
 function carry(me, o) {
   var l = link, ctl = new AbortController(), t = { post: o.method === 'POST', late: false, up: 0, down: 0 };
   if (page !== me || !l) return Promise.reject(new Error('lost'));
@@ -935,8 +953,8 @@ function carry(me, o) {
 // 中の画面が、自分の部品を動かす前に呼ぶ。通り道はここにあるので、つなぎ直しても、中の画面は知らなくてよい
 function enter(win) {
   if (page) page.leave();
-  var me = page = { stuck: false, gone: new AbortController() };
-  var way = { ask: function (o) { return carry(me, o); } }, open = win.open;
+  var me = page = { stuck: false, look: null, gone: new AbortController() };
+  var way = { ask: function (o) { return (o.method === 'GET' && o.path === '/status' ? look : carry)(me, o); } }, open = win.open;
   // 前の画面の頼みが残っていると、長い声を読み終わるまで、次の一覧が出ない
   me.leave = function () {
     if (page !== me) return;
@@ -981,6 +999,8 @@ function enter(win) {
 // ---- 録音 ----
 function record(url, win) {
   if (over) return;
+  // 「戻る」の問いを残すと、録音の下で、渡す先の画面がなくなる
+  answered();
   maker = win;
   over = document.createElement('iframe');
   over.allow = 'microphone';
