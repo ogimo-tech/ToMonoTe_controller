@@ -1,3 +1,35 @@
+このフォルダは、文字から声を作る部品とデータです。
+
+1. chibi-runtime 0.6.0 (js フォルダと dist フォルダ)
+   https://github.com/simulacra-inc/chibi-runtime
+   npm の chibi-runtime 0.6.0 から、変えずに写しました。
+   Copyright 2026 Sakasegawa
+   Apache License 2.0 (全文は下の A)
+
+2. chibi-tts と chibi-yomi (models フォルダ)
+   https://huggingface.co/simulacra-inc/chibi-tts
+   https://huggingface.co/simulacra-inc/chibi-yomi
+   simulacra-inc の公開データを、変えずに写しました。
+   Apache License 2.0 (全文は下の A)
+
+3. tiny-voca
+   https://github.com/n4ze3m/tiny-voca
+   chibi-tts のコードは、これをもとに作り始められました。
+   作った人: Muhammed Nazeem (n4ze3m)
+   Apache License 2.0 (全文は下の A)
+
+4. Irodori-TTS v4.1-Small (このフォルダには入っていません)
+   https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small
+   https://github.com/Aratako/Irodori-TTS
+   chibi-tts は、このモデルの声から学んで作られています。
+   Copyright (c) 2026 Aratako
+   MIT License (全文は下の B)
+   作った人は、許可のほかに、次のことを守るように求めています。
+   - なりすましに使わない。本人のはっきりした許しなしに、だれかの声をまねない。
+   - だますことに使わない。人をだます声や、うその話を広める声を作らない。
+
+
+======== A. Apache License 2.0 ========
 
                                  Apache License
                            Version 2.0, January 2004
@@ -200,3 +232,28 @@
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+
+======== B. MIT License (Irodori-TTS) ========
+
+MIT License
+
+Copyright (c) 2026 Aratako
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

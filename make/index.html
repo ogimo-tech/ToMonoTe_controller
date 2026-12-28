@@ -1,7 +1,7 @@
 <!DOCTYPE html><!-- tools/build_make_page.py が作った。手で直さない --><html lang="ja"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>とものて 声と動き</title><link rel="icon" href="data:,">
-<style>/* 色と形は v1 と同じ。押す所は高さ 44px 以上 */
+<meta name="robots" content="noindex"><style>/* 色と形は v1 と同じ。押す所は高さ 44px 以上 */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{font-family:-apple-system,'Helvetica Neue','Hiragino Sans',Arial,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#f5f5f5;color:#333;line-height:1.5}
@@ -110,7 +110,7 @@ body.on{height:100vh;height:100dvh;overflow:hidden}
 <div id="framed" hidden><p class="warn">この画面は、ほかのページの中では使えません。</p>
 <a class="btn full" href="index.html" target="_blank" rel="noopener">新しい画面で開く</a></div>
 </main>
-<div id="room" hidden><div id="over" role="dialog" aria-modal="true" aria-label="録音" hidden><div><button class="back" id="shut">閉じる</button></div></div></div>
+<div id="room" hidden><div id="over" role="dialog" aria-modal="true" hidden><div><button class="back" id="shut">閉じる</button></div></div></div>
 <script>// とものての Bluetooth の通り道 (書く口と知らせる口) に、普通の HTTP の頼みを流す部品。
 // 形は docs/plans/2026-12-27-ble-make.md の「通り道の形」。本体の側は xiao/lib/netlogic/ble_stream.cpp。
 // 公開ページの HTML の中に、そのまま入れる (外のものは読まない)。
@@ -683,7 +683,7 @@ var FAR = 'つながらないときは、とものての電源を確かめて、
 var OLD = 'このとものては、Bluetooth で声を入れられません。';
 
 // state: none (選ぶ前)、opening、on、lost (切れた)、again (つなぎ直している)
-// link: 今のつながり、page: 枠に出ている画面、maker: 録音の画面を開いた窓、over: 重ねた録音の画面
+// link: 今のつながり、page: 枠に出ている画面、maker: 声を作る画面を開いた窓、over: 重ねた、声を作る画面 (録音か、文字から作る)
 // trying: つないでいる途中の相手、running: 中の画面の、まだ終わらない頼み、act: 聞き返して「はい」のときにすること
 var running = [], act = null, trying = null;
 var state = 'none', changed = 0, device = null, link = null, frame = null, page = null, maker = null, over = null, picking = false, resting = null;
@@ -729,7 +729,7 @@ function show(next, how, far) {
 }
 
 // ---- 聞き返す ----
-// 録音の画面に、まだ使っていない声がある
+// 重ねた画面に、まだ使っていない声がある
 function unused() {
   try { return !!over && over.contentWindow.unused(); } catch (e) { return false; }
 }
@@ -970,7 +970,7 @@ function enter(win) {
   win.XMLHttpRequest = Link.xhrFor(way);
   win.open = function (url) {
     if (String(url).split('?')[0] !== RECORDER) return open.apply(win, arguments);
-    record(url, win);
+    cover(url, win);
     return win;
   };
   // 開けなかった画面が、直し方の文を出すときに通る
@@ -991,7 +991,7 @@ function enter(win) {
       win.location.href = a.href;
     });
   });
-  // 録音の画面の下で、端末の「戻る」が、この画面に効いてしまったとき
+  // 重ねた画面の下で、端末の「戻る」が、この画面に効いてしまったとき
   win.addEventListener('beforeunload', function (e) {
     if (page !== me || !unused()) return;
     e.preventDefault();
@@ -1000,21 +1000,24 @@ function enter(win) {
   answered();
 }
 
-// ---- 録音 ----
-function record(url, win) {
+// ---- 録音・文字から声を作る ----
+function cover(url, win) {
+  var text = new URL(url).searchParams.get('mode') === 'text';
   if (over) return;
-  // 「戻る」の問いを残すと、録音の下で、渡す先の画面がなくなる
+  // 「戻る」の問いを残すと、重ねた画面の下で、渡す先の画面がなくなる
   answered();
   maker = win;
   over = document.createElement('iframe');
-  over.allow = 'microphone';
-  over.title = '録音';
+  // 文字から作る声は、マイクを使わない。中で押したら、すぐに鳴らす
+  over.allow = text ? 'autoplay' : 'microphone';
+  over.title = text ? '文字から声を作る' : '録音';
   over.src = url;
+  el('over').setAttribute('aria-label', over.title);
   el('over').hidden = false;
   el('over').appendChild(over);
   frame.inert = true;
   changed = Date.now();
-  // 端末の「戻る」で、下の画面でなく、録音の画面が閉じるように
+  // 端末の「戻る」で、下の画面でなく、重ねた画面が閉じるように
   history.pushState({ over: true }, '');
   over.focus();
 }
@@ -1030,13 +1033,13 @@ function closeOver() {
   if (history.state && history.state.over) history.back();
 }
 function shut() {
-  if (unused()) ask('録った声を、まだ使っていません。閉じると、消えます。', '閉じない', '閉じる', closeOver);
+  if (unused()) ask('声を、まだ使っていません。閉じると、消えます。', '閉じない', '閉じる', closeOver);
   else closeOver();
 }
 el('shut').onclick = function () { if (!calm()) shut(); };
 window.addEventListener('popstate', function () {
   if (!over) return;
-  // 「戻る」は、もう済んでいる。録音の画面を残すなら、次の「戻る」のために、もう一度積む
+  // 「戻る」は、もう済んでいる。重ねた画面を残すなら、次の「戻る」のために、もう一度積む
   if (unused()) history.pushState({ over: true }, '');
   shut();
 });
@@ -1050,7 +1053,7 @@ else if (navigator.bluetooth) {
   window.hand = {
     enter: enter,
     maker: function () { return maker; },
-    // 呼んだ録音の画面が、自分の仕事を終えてから消す
+    // 呼んだ画面が、自分の仕事を終えてから消す
     recorded: function () { setTimeout(closeOver); }
   };
   el('choose').hidden = false;

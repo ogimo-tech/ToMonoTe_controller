@@ -1,6 +1,6 @@
 <!DOCTYPE html><!-- tools/build_make_page.py が作った。手で直さない --><html lang="ja"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>声と動きを作る</title><style>/* 色と形は v1 と同じ。押す所は高さ 44px 以上 */
+<title>声と動きを作る</title><meta name="robots" content="noindex"><style>/* 色と形は v1 と同じ。押す所は高さ 44px 以上 */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{font-family:-apple-system,'Helvetica Neue','Hiragino Sans',Arial,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#f5f5f5;color:#333;line-height:1.5}
@@ -80,7 +80,7 @@ td:last-child{text-align:right;word-break:break-word}
 #see{width:100%;margin-top:8px}
 .tag{margin:0 auto 2px;padding:0 6px;border-radius:4px;background:#2e8b32;color:#fff;font-size:11px}
 #step1 button{width:100%;margin-top:10px}
-#rec{min-height:88px;font-size:1.3em;font-weight:bold}
+#rec,#speak{min-height:88px;font-size:1.3em;font-weight:bold}
 #or{text-align:center;color:#666}
 #msgfile{overflow-wrap:break-word}
 summary{min-height:44px;padding:10px 0;color:#1a4a8a;cursor:pointer}
@@ -95,7 +95,7 @@ input[type=color]{width:100%;height:44px;padding:4px;border:1px solid #aaa;borde
 <h1 id="title">新しく作る</h1>
 <div class="warn" id="broken" hidden><p>画面の一部を読み込めませんでした。このままでは保存できません。</p><div class="btns"><button onclick="location.reload()">もう一度読み込む</button></div></div>
 <div class="card" id="step1" hidden><h2>1. 声を入れる</h2>
-<div id="choose"><button class="danger" id="rec">&#9679; 録音する</button><p id="or">または</p><p id="norec">録音は、今は使えません。</p>
+<div id="choose"><button class="danger" id="rec">&#9679; 録音する</button><button id="speak">文字から声を作る</button><p id="or">または</p><p id="norec">録音と、文字から作る声は、今は使えません。</p>
 <div class="btn file">声のファイルを選ぶ<input type="file" id="file" accept="audio/*,video/*" aria-label="声のファイルを選ぶ"></div>
 <p class="note"><b id="limit">10 秒まで。</b>動画の声も使えます。</p></div>
 <div class="msg" role="status" id="msgfile"></div>
@@ -573,11 +573,31 @@ var Maker = (function () {
     return fit(steps);
   }
 
-  // 音の始まりの数で、合いそうな動きを 3 つ選ぶ
-  function suggest(pcm) {
-    var n = onsets(pcm).length;
-    if (n === 1) return ['yes', 'no', 'beat-grip'];
-    return n <= 5 ? ['beat-grip', 'yay', 'cheer'] : ['beat-wave', 'beat-grip', 'glad'];
+  // 言葉と動き。上から見て、初めに当たったものを使う (設計書 6.3)
+  var WORDS = [
+    ['bow', ['ありがと', 'おはよう', 'すみません', 'ごめん']], ['hello', ['こんにち', 'こんばん']],
+    ['wave', ['ばいばい', 'バイバイ', 'またね', 'さようなら']], ['yay', ['やった', '勝った', 'かった！']],
+    ['cheer', ['がんば', '頑張', 'ファイト']], ['glad', ['うれし', '嬉し', 'たのし', '楽し', 'だいすき', '大好き']],
+    ['please', ['おねがい', 'お願い', 'ください']], ['help', ['たすけ', '助け']],
+    ['call', ['ねえ', 'ねぇ', 'おいで', 'きて', '来て']], ['look', ['みて', '見て', 'ちゅうもく', '注目']],
+    ['no', ['いいえ', 'いや', 'だめ', 'ちがう']], ['yes', ['はい', 'うん', 'いいよ']]
+  ].map(function (row) { return [row[0], row[1].map(function (w) { return w.normalize('NFKC'); })]; });
+
+  // 打った言葉に合う動き。なければ ''
+  function wordKind(text) {
+    if (typeof text !== 'string') return '';
+    text = text.normalize('NFKC');
+    for (var i = 0; i < WORDS.length; i++) {
+      for (var j = 0; j < WORDS[i][1].length; j++) if (text.indexOf(WORDS[i][1][j]) >= 0) return WORDS[i][0];
+    }
+    return '';
+  }
+
+  // 音の始まりの数で、合いそうな動きを 3 つ選ぶ。言葉に合う動きがあれば、それを 1 つ目に
+  function suggest(pcm, text) {
+    var n = onsets(pcm).length, by = n === 1 ? ['yes', 'no', 'beat-grip'] : n <= 5 ? ['beat-grip', 'yay', 'cheer'] : ['beat-wave', 'beat-grip', 'glad'];
+    var first = wordKind(text);
+    return first ? [first].concat(by.filter(function (id) { return id !== first; })).slice(0, 3) : by;
   }
 
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, Math.round(v))); }
@@ -918,8 +938,8 @@ if (typeof module !== 'undefined') module.exports = Maker;
 var NET = 'Bluetooth が切れました。とものての近くで、上の「つなぎ直す」を押してから、もう一度押してください。作ったものは、残っています。';
 var Sound = window.AudioContext || window.webkitAudioContext;
 var id = +(/[?&]id=(\d+)/.exec(location.search) || [])[1] || 0;
-// pcm: 鳴らす声、loud: その大きさ、sounds: その音の始まり、own: 自分で種類を選んだ、edited: 自分で動きを直した、lost: 声がないときの文、fresh: 選んで、まだ保存していない声のファイル、sent: 本体に届いた fresh とその番号
-var picked, pcm = null, lost = '', fresh = null, sent = null, loud = [], sounds = [], steps = null, kind = null, own = false, edited = false, colored = false, converting = false, saving = false;
+// pcm: 鳴らす声、loud: その大きさ、sounds: その音の始まり、own: 自分で種類を選んだ、edited: 自分で動きを直した、lost: 声がないときの文、filled: 声の文字から、画面が名前の欄に入れた名前、fresh: 選んで、まだ保存していない声のファイル、sent: 本体に届いた fresh とその番号
+var picked, pcm = null, words = '', filled = '', lost = '', fresh = null, sent = null, loud = [], sounds = [], steps = null, kind = null, own = false, edited = false, colored = false, converting = false, saving = false;
 
 function say(e, id) { show(typeof e === 'string' ? e : NET, 'bad', id); }
 
@@ -962,15 +982,15 @@ function finish(token, why) {
   if (why) say(why + (pcm ? '前の声のままです。' : lost), 'msgfile');
 }
 function unreadable(token, why) { finish(token, why || 'このファイルからは、声を取り出せませんでした。録音アプリで録ったものを選んでください。'); }
-// bytes: 音声ファイルの中身 (ArrayBuffer)、label: 秒数の前の文、why: 読めないときの文
-function useVoice(bytes, label, token, why) {
+// bytes: 音声ファイルの中身 (ArrayBuffer)、label: 秒数の前の文、why: 読めないときの文、text: 声のもとの文字 (文字から作った声だけ)
+function useVoice(bytes, label, token, why, text) {
   function bad() { unreadable(token, why); }
   begin(token);
   try {
     decode(bytes, function (b) {
       // 重い計算の前に、上の文字を画面に出させる
       setTimeout(function () {
-        if (picked === token) try { finish(token, take(b, label)); } catch (e) { bad(); }
+        if (picked === token) try { finish(token, take(b, label, text)); } catch (e) { bad(); }
       }, 50);
     }, bad);
   } catch (e) { bad(); }
@@ -1026,7 +1046,7 @@ function setVoice(voice) {
 }
 var KEPT = '動きは前のままです。声に合わせ直すときは、「この声に合いそうな動き」から選んでください。';
 // 使えなければ、理由を返す
-function take(b, label) {
+function take(b, label, said) {
   release();
   stop();
   var channels = [], i;
@@ -1038,6 +1058,12 @@ function take(b, label) {
   if (voice.length > CUSTOM.room) return 'この声は ' + (Math.ceil(r.ms / 100) / 10).toFixed(1) + ' 秒で、入りません。' + limit() + '短く切ったものを選ぶか、「声と動き」の画面で使わないものを消してください。';
   fresh = voice;
   setVoice(r.pcm);
+  // 提案に使うのは、この声が入っている間だけ
+  words = said || '';
+  // 画面が入れた名前は、声といっしょに替える。親が打った名前は、替えない
+  var box = el('name'), ours = !box.value.trim() || box.value === filled;
+  if (ours) box.value = Maker.fitName(words);
+  filled = ours ? box.value : '';
   var text = label + ' ' + (r.ms / 1000).toFixed(1) + ' 秒です。' + (b.duration > 10 && r.ms > 9900 ? '10 秒より後は使いません。' : '');
   var best = suggest();
   if (!edited && (own || !id)) select(own ? kind : best);
@@ -1063,7 +1089,7 @@ function most() {
 }
 function showRec(host) {
   var room = most() >= 1, direct = host === '192.168.11.1';
-  el('rec').hidden = el('or').hidden = !room || direct;
+  el('rec').hidden = el('speak').hidden = el('or').hidden = !room || direct;
   el('norec').hidden = !room || !direct;
 }
 el('rec').onclick = function () {
@@ -1072,12 +1098,21 @@ el('rec').onclick = function () {
     show('録音の画面で録ってください。開かないときは、スマホがインターネットにつながっているか確かめてください。', '', 'msgfile');
   else say('録音の画面を開けませんでした。ブラウザーの設定で、新しい画面が止められています。変えてから、もう一度押してください。', 'msgfile');
 };
+el('speak').onclick = function () {
+  stop();
+  if (window.open(RECORDER + '?mode=text&from=' + encodeURIComponent(location.origin) + '&max=' + most()))
+    show('文字から声を作る画面で作ってください。開かないときは、スマホがインターネットにつながっているか確かめてください。', '', 'msgfile');
+  else say('文字から声を作る画面を開けませんでした。ブラウザーの設定で、新しい画面が止められています。変えてから、もう一度押してください。', 'msgfile');
+};
 window.onmessage = function (e) {
   var d = e.data;
   // 答えなければ、録音の画面に声が残る
   if (e.origin !== FROM || !d || d.tomonote !== 'voice' || !(d.bytes instanceof ArrayBuffer) || saving || el('step1').hidden) return;
   e.source.postMessage({ tomonote: 'got' }, FROM);
-  useVoice(d.bytes, '録音した声は', {}, '録音した声を読み取れませんでした。もう一度録音してください。');
+  // 別の画面から来る文字。長すぎるものは使わない
+  var text = typeof d.text === 'string' && d.text.length <= 200 ? d.text.trim() : '';
+  if (text) useVoice(d.bytes, '作った声は', {}, '作った声を読み取れませんでした。もう一度作ってください。', text);
+  else useVoice(d.bytes, '録音した声は', {}, '録音した声を読み取れませんでした。もう一度録音してください。');
 };
 
 // ---- 手の絵 ----
@@ -1128,7 +1163,7 @@ function showBeats() {
 showBeats();
 // 今の声に合う 3 つを出す。いちばん合うものを返す
 function suggest() {
-  var ids = Maker.suggest(pcm);
+  var ids = Maker.suggest(pcm, words);
   fill('fits', ids.map(function (to, i) {
     var k = LIST.filter(function (k) { return k.id === to; })[0], beat = Maker.BEATS.indexOf(k) >= 0;
     // 見出しがないので、「グーとパー」だけでは、何に合わせるのか分からない
@@ -1686,6 +1721,6 @@ loadCustom().then(function (list) {
   show('');
   if (!waiting) return;
   if (window.opener && !opener.closed) opener.postMessage({ tomonote: 'ready' }, FROM);
-  else say('声が届いていません。録音の画面で「声をファイルに保存する」を押して、そのファイルをここで選んでください。', 'msgfile');
+  else say('声が届いていません。声を作った画面で「声をファイルに保存する」を押して、そのファイルをここで選んでください。', 'msgfile');
 }).catch(function (e) { say(typeof e === 'string' ? e : stuck('つながりません。上の「つなぎ直す」を押してください')); });
 </script></body></html>

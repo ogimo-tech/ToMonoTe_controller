@@ -1,5 +1,6 @@
 <!DOCTYPE html><html lang="ja"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
 <title>とものて 録音</title><link rel="icon" href="data:,">
 <style>
 /* 色と形は、とものての画面 (data/std/www/style.css) と同じ。地の青だけ、別の画面だと分かるように変えてある */
@@ -27,6 +28,20 @@ input{min-height:44px;width:100%;min-width:0;padding:8px;font-size:16px;border-r
 .msg.bad{color:#b71c1c;font-weight:bold}
 .msg.good{color:#1b6e20;font-weight:bold}
 #done[hidden]~#save{display:none}
+/* 文字から声を作る。形は「新しく作る」の画面と同じ */
+#text{padding:12px;background:#fff;border:1px solid #ddd;border-radius:8px}
+textarea{display:block;width:100%;min-height:76px;padding:10px;font-size:18px;border:1px solid #aaa;border-radius:6px;background:#fff;color:#333;font-family:inherit}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 16px}
+.two button{min-width:0;margin:0;background:#fff;color:#222;border:2px solid #c5ccd6;border-radius:10px;font-weight:bold}
+.two button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
+input[type=range]{display:block;height:44px;margin:0;padding:0;border:0;background:none}
+.ends{display:flex;justify-content:space-between;margin-top:-8px;color:#555;font-size:.9em}
+#text .msg{margin-top:8px}
+#text #go{min-height:44px;font-size:1em}
+#text #save{background:#707070}
+#rule{margin:16px 0 0}
+#rule a{display:flex;align-items:center;min-height:44px;color:#1a4a8a}
+#text .row label{width:auto}
 @media(min-width:700px){body{max-width:640px;font-size:1.1em}}
 </style></head><body>
 <h1>とものて 録音</h1>
@@ -44,6 +59,11 @@ input{min-height:44px;width:100%;min-width:0;padding:8px;font-size:16px;border-r
 <p class="note">Wi-Fi の名前「ToMonoTe-WiFi-」の後の 4 文字です。1 回入れれば覚えます。</p></div>
 <button class="go big" id="go">この声を使う</button>
 <button class="back" id="again">録り直す</button></div>
+<div id="text" hidden><textarea id="words" maxlength="80" aria-label="話す言葉" placeholder="例: やったー、勝ったよ！"></textarea>
+<div class="two"><button id="girl" data-voice="mio" aria-pressed="true">女の子の声</button><button id="boy" data-voice="yamato" aria-pressed="false">男の子の声</button></div>
+<label for="pitch"><b>声の高さ</b></label><input type="range" id="pitch" min="-6" max="6" step="1" value="0"><div class="ends"><span>低く</span><span>ふつう</span><span>高く</span></div>
+<button id="make"></button>
+<p class="note" id="rule">だれかになりすます声や、人をだますことには使わないでください。<a href="speech-1/LICENSE.txt" target="_blank" rel="noopener">声の部品の利用条件</a></p></div>
 <div class="msg" role="status" id="msg"></div>
 <a class="btn" id="save" hidden>声をファイルに保存する</a>
 <script id="parts">
@@ -72,12 +92,38 @@ function holderOf(text, win) {
 }
 function limitOf(text) { return Math.min(10, Math.max(1, parseFloat(text) || 10)); }
 function extOf(type) { return /webm/.test(type) ? 'webm' : /ogg/.test(type) ? 'ogg' : 'm4a'; }
+// 声を作る部品が動くか。WebAssembly の SIMD (速い計算) を使う、小さな部品を読ませてみる
+function canSpeak(win) {
+  try {
+    return !!win.Worker && win.WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+  } catch (e) { return false; }
+}
+// 音 (-1〜1 の Float32Array) を、16 ビット・1ch の WAV に
+function wavOf(audio, rate) {
+  var size = audio.length * 2, v = new DataView(new ArrayBuffer(44 + size));
+  function word(at, text) { for (var i = 0; i < text.length; i++) v.setUint8(at + i, text.charCodeAt(i)); }
+  word(0, 'RIFF');
+  v.setUint32(4, 36 + size, true);
+  word(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  word(36, 'data');
+  v.setUint32(40, size, true);
+  for (var i = 0; i < audio.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, audio[i])) * 32767, true);
+  return v.buffer;
+}
 </script>
 <script>
 var query = new URLSearchParams(location.search), from = homeOrigin(query.get('from')), max = limitOf(query.get('max'));
 var holder = holderOf(query.get('from'), window);
 if (holder) from = location.origin;
-// now: 許可を待つ間と録音の最中、voice: 録れた声、job: 渡している途中
+var textMode = query.get('mode') === 'text';
+// now: 許可を待つ間と録音の最中、voice: 録れた声か作った声、job: 渡している途中
 var now = null, voice = null, job = null, shown = 0, player = new Audio();
 var MIC = {
   NotAllowedError: 'マイクが許可されていません。アドレスの欄の左の印を押して、マイクを「許可」にしてから、もう一度押してください。それでも使えないときは、スマホの設定で、ブラウザーにマイクを許可してください。',
@@ -147,7 +193,7 @@ function record(r) {
   view('on');
 }
 // 重ねて出したページ (web/make) が、閉じる前に聞くため
-function unused() { return !!(voice || now && now.at); }
+function unused() { return !!(voice && !voice.given || now && now.at); }
 function passed(r) { return Math.min(max, (Date.now() - r.at) / 1000); }
 // 今の声の大きさ (0〜100)。分からなければ -1
 function levelOf(r) {
@@ -213,7 +259,7 @@ function hear() {
 var LOST = 'スマホが、とものてと同じ Wi-Fi につながっているか確かめてください';
 var GONE = '前の画面がなくなっています。声をファイルに保存して、とものての画面で、そのファイルを選んでください。';
 var SHUT = 'とものての画面を開けませんでした。ブラウザーが、新しい画面を止めているかもしれません。もう一度押してください。';
-var CLOSE = 'この画面を閉じて、もう一度「録音する」を押してください。';
+var CLOSE = 'この画面を閉じて、もう一度「' + (textMode ? '文字から声を作る' : '録音する') + '」を押してください。';
 var MOVED = '。前の画面が「新しく作る」でなくなっていたら、声をファイルに保存して、「新しく作る」でそのファイルを選んでください。';
 var NUMBER = '。番号でつながらないときは、192.168.1.23 のようなアドレスを入れてください。とものての「そのほかの設定」の「家の Wi-Fi」に出ています。';
 function give() {
@@ -235,7 +281,9 @@ function post() {
   voice.blob.arrayBuffer().then(function (bytes) {
     if (job !== j) return;
     j.sent = true;
-    j.win.postMessage({ tomonote: 'voice', bytes: bytes, type: voice.type }, j.to);
+    var message = { tomonote: 'voice', bytes: bytes, type: voice.type };
+    if (textMode) message.text = voice.text;
+    j.win.postMessage(message, j.to);
   });
 }
 function drop() {
@@ -258,12 +306,158 @@ window.addEventListener('message', function (e) {
   if (e.data.tomonote === 'got' && job.sent) {
     if (!holder) try { localStorage.setItem('tomonote-to', job.to); } catch (x) {}
     drop();
+    if (textMode) voice.given = true;
     el('save').hidden = true;
     say(from ? '渡しました。前の画面に戻ってください' : '渡しました', 'good');
     if (holder) holder.recorded();
     else if (from) window.close();
   }
 });
+
+// ---- 文字から声を作る (?mode=text) ----
+var SPEAK = '\u25B6 作って聞く';
+// worker: 声を作る部品。準備できていないときは null
+var worker = null;
+// ready: 準備が終わった、stuck: 準備の後で部品が止まった (次に押したら、動かし直す)、making: 作っている声、count: 頼んだ回数、patience: 答えを待つ時間
+var ready = false, stuck = false, making = null, count = 0, patience, hush;
+function prepare() {
+  stuck = false;
+  el('make').disabled = true;
+  if (!canSpeak(window)) return cannot();
+  el('make').textContent = '準備しています…';
+  say('');
+  try { worker = new Worker('speech-1/speech.mjs', { type: 'module' }); } catch (e) { return cannot(); }
+  // 文のついた失敗は、部品の書き方を知らない古いブラウザー。文がないのは、部品を取れなかったとき
+  // 止めた部品の知らせが、後から届いても、今の画面を変えない
+  worker.onerror = function (e) { if (worker !== this) return; if (ready) unanswered(); else if (e.message) cannot(); else unprepared(); };
+  worker.onmessage = function (e) { if (worker === this) answered(e.data); };
+  worker.postMessage({ load: true });
+  wait();
+}
+// 電波が弱いときや、部品が止まったときは、失敗の知らせも来ない。30 秒、1 バイトも届かなければ、あきらめる
+function wait() {
+  clearTimeout(patience);
+  patience = setTimeout(ready ? unanswered : unprepared, 30000);
+}
+function dismiss() {
+  clearTimeout(patience);
+  if (worker) worker.terminate();
+  worker = null;
+  making = null;
+  ready = false;
+}
+function cannot() {
+  dismiss();
+  el('make').textContent = SPEAK;
+  say('このブラウザーでは、文字から声を作れません。録音か、声のファイルを使ってください。', 'bad');
+}
+function unprepared() {
+  dismiss();
+  el('make').textContent = 'もう一度';
+  el('make').disabled = false;
+  say('準備できませんでした。インターネットにつながっているか確かめてください', 'bad');
+}
+// 前に作った声は、画面と同じなら、そのまま使える
+function unanswered() {
+  var asked = making;
+  dismiss();
+  stuck = true;
+  if (asked) say('声にできませんでした。もう一度押してください。', 'bad');
+}
+function answered(d) {
+  if (!ready || making) wait();
+  // 割合が来るのは、データを取りに行ったときだけ
+  if (d.part !== undefined) {
+    el('make').textContent = '準備しています… ' + Math.floor(d.part * 100) + '%';
+    if (!el('msg').textContent) say('初めの 1 回だけ、約 10MB を読み込みます。Wi-Fi のある所で使ってください。終わるまで、画面を消さないでください。');
+  }
+  if (d.ready) {
+    clearTimeout(patience);
+    ready = true;
+    el('make').textContent = SPEAK;
+    el('make').disabled = false;
+    say('');
+    if (making) order();
+  }
+  if (d.fatal) unprepared();
+  if (making && d.id === making.id) spoken(d);
+}
+// 今、画面で選んでいるもの
+function wish() {
+  return { text: el('words').value.trim(), voice: document.querySelector('[data-voice][aria-pressed=true]').getAttribute('data-voice'), pitch: +el('pitch').value };
+}
+// 画面と違うものになった声は、鳴らさず、渡さない。部品が止まっていても、同じ
+function changed() {
+  var last = making || voice, w = wish();
+  if (last && last.text === w.text && last.voice === w.voice && last.pitch === w.pitch) return;
+  drop();
+  player.pause();
+  if (voice) URL.revokeObjectURL(voice.url);
+  making = voice = null;
+  offer(false, false);
+  if (ready) clearTimeout(patience);
+  // 準備の知らせと、準備できなかったときの直し方は、残す
+  if (ready || stuck) say('');
+}
+function pick() {
+  var it = this;
+  [el('girl'), el('boy')].forEach(function (b) { b.setAttribute('aria-pressed', b === it); });
+  changed();
+}
+// use: 「この声を使う」を出す、keep: 「ファイルに保存する」を出す
+function offer(use, keep) {
+  el('go').hidden = !use;
+  el('to').hidden = !use || !!from;
+  el('save').hidden = !keep;
+}
+function make() {
+  if (!worker && !stuck) return prepare();
+  changed();
+  if (voice) return sound();
+  if (making) return;
+  var w = wish();
+  if (!w.text) {
+    say('文字を入れてください', 'bad');
+    return el('words').focus();
+  }
+  // iPhone は、押したその時に始めた音しか鳴らさない。声ができるまでの間、無音を鳴らしておく
+  player.src = hush;
+  player.play().catch(function () {});
+  w.id = ++count;
+  making = w;
+  // 止まった部品を動かし直すときは、準備が終わってから頼む
+  if (worker) order(); else prepare();
+}
+function order() {
+  say('作っています…');
+  worker.postMessage(making);
+  wait();
+}
+function spoken(d) {
+  var made = making, seconds;
+  making = null;
+  clearTimeout(patience);
+  if (d.error) return say('声にできませんでした。ひらがなで書いてみてください', 'bad');
+  made.type = 'audio/wav';
+  made.blob = new Blob([wavOf(d.audio, d.rate)], { type: made.type });
+  made.url = URL.createObjectURL(made.blob);
+  voice = made;
+  player.src = el('save').href = voice.url;
+  el('save').download = 'tomonote-koe.wav';
+  seconds = d.audio.length / d.rate;
+  offer(seconds <= max, true);
+  shown = Date.now();
+  if (seconds <= max) say('できました。' + seconds.toFixed(1) + ' 秒です。', 'good');
+  // 上限と同じ秒数に見えないように、切り上げる
+  else say('声が ' + (Math.ceil(seconds * 10) / 10).toFixed(1) + ' 秒になりました。' + +max.toFixed(1) + ' 秒までなので、文字を短くしてください。', 'bad');
+  sound();
+}
+function sound() {
+  if (document.hidden) return;
+  player.currentTime = 0;
+  // 断られても、声はできている。もう一度押せば鳴る
+  player.play().catch(function () {});
+}
 
 el('rec').onclick = el('again').onclick = begin;
 el('quit').onclick = quit;
@@ -277,5 +471,20 @@ if (!from) {
   el('to').hidden = false;
   el('go').textContent = 'とものてへ送る';
   try { el('num').value = labelOf(homeOrigin(localStorage.getItem('tomonote-to')) || ''); } catch (e) {}
+}
+if (textMode) {
+  document.title = document.querySelector('h1').textContent = '文字から声を作る';
+  // 渡す所と、保存と、知らせる文は、録音と同じものを使う
+  ['msg', 'to', 'go', 'save'].forEach(function (id) { el('text').insertBefore(el(id), el('rule')); });
+  offer(false, false);
+  el('start').hidden = true;
+  el('text').hidden = false;
+  hush = URL.createObjectURL(new Blob([wavOf(new Float32Array(2400), 24000)], { type: 'audio/wav' }));
+  el('make').onclick = make;
+  el('girl').onclick = el('boy').onclick = pick;
+  el('words').oninput = el('pitch').oninput = changed;
+  document.addEventListener('visibilitychange', function () { if (document.hidden) player.pause(); });
+  window.addEventListener('pagehide', function () { player.pause(); });
+  prepare();
 }
 </script></body></html>
