@@ -14,20 +14,27 @@ textarea{min-height:84px;padding:10px;border:1px solid #8a97ab;background:#fff;c
 .voices{display:flex;gap:8px;margin:12px 0}
 .voices label{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;background:#fff;border:1px solid #8a97ab;border-radius:10px}
 #result{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:12px;font:inherit;font-size:.9em;background:#fff;border-radius:10px}
+#pitch{width:100%;height:44px;margin:0}
+.ends{display:flex;justify-content:space-between;margin:-6px 0 12px;font-size:.9em}
+.save{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:8px;border:2px solid #1a4a8a;border-radius:10px;color:#1a4a8a;background:#fff;font-weight:bold;text-decoration:none}
+[hidden]{display:none!important}
 audio{width:100%;margin-top:12px}
 small{color:#456}
 small a{display:inline-block;padding:12px 0}
 </style></head><body>
 <h1>合成音声の試験</h1>
 <p>このスマホの中だけで、文字を声にします。初めに約 10MB を読み込みます。</p>
-<button id="load">① 準備する</button>
-<h2>② 文字を打って、声にする</h2>
+<h2>① 文字を打って、声にする</h2>
 <textarea id="text" maxlength="80" aria-label="声にする文字">いっしょに遊ぼう。</textarea>
 <div class="voices"><label><input type="radio" name="v" value="mio" checked> 女の子の声</label><label><input type="radio" name="v" value="yamato"> 男の子の声</label></div>
-<button id="speak" disabled>声にする</button>
+<label for="pitch">声の高さ: <b id="level">ふつう</b></label>
+<input type="range" id="pitch" min="-6" max="6" step="1" value="0">
+<div class="ends"><span>低い</span><span>高い</span></div>
+<button id="speak" disabled>準備しています…</button>
 <audio id="player" controls hidden></audio>
-<h2>③ 結果</h2>
-<pre id="result" role="status">「準備する」を押してください</pre>
+<a id="save" class="save" hidden>ファイルに保存</a>
+<h2>② 結果</h2>
+<pre id="result" role="status"></pre>
 <p><small>声の部品: chibi-tts / chibi-yomi / chibi-runtime（Apache-2.0、<a href="LICENSE.txt">利用条件</a>）</small></p>
 <script>
 const $ = (id) => document.getElementById(id), lines = [];
@@ -45,34 +52,43 @@ function wav(audio, rate) {
 }
 function failed(why) {
   say('できませんでした: ' + why);
-  $('load').disabled = false;
-  $('speak').disabled = true;
+  $('speak').disabled = false;
+  $('speak').textContent = 'もう一度準備する';
   worker?.terminate();
   worker = null;
 }
-$('load').onclick = () => {
-  $('load').disabled = true;
+function start() {
+  $('speak').disabled = true;
+  $('speak').textContent = '準備しています…';
   say('準備しています…');
   try { worker = new Worker('worker.mjs', { type: 'module' }); } catch (e) { return failed(e.message); }
   worker.onerror = (e) => failed(e.message || '声を作る部品が始まりません');
   worker.onmessage = ({ data }) => {
     if (data.error && !worker.said) return failed(data.error);
     $('speak').disabled = false;
+    $('speak').textContent = '声にする';
     if (data.error) return say('この文字は声にできませんでした: ' + data.error);
     if (data.ready) return say('準備できました。' + sec(data.ms) + (data.relaxed ? '（速い方式）' : '（ふつうの方式）'));
-    say('「' + worker.said + '」 ' + sec(1000 * data.audio.length / data.sampleRate) + 'の声を、' + sec(data.ms) + 'で作りました');
+    say('「' + worker.said + '」（高さ ' + worker.level + '） ' + sec(1000 * data.audio.length / data.sampleRate) + 'の声を、' + sec(data.ms) + 'で作りました');
     if (old) URL.revokeObjectURL(old);
     $('player').src = old = URL.createObjectURL(wav(data.audio, data.sampleRate));
-    $('player').hidden = false;
+    $('player').hidden = $('save').hidden = false;
+    $('save').href = old;
+    $('save').download = worker.said.replace(/[\\/:*?"<>|\s]/g, '').slice(0, 20) + '.wav';
     $('player').play().catch(() => say('▶ を押すと聞こえます'));
   };
   worker.postMessage({ load: true });
-};
+}
+const level = () => { const n = +$('pitch').value; return n ? (n > 0 ? '+' : '−') + Math.abs(n) : 'ふつう'; };
+$('pitch').oninput = () => { $('level').textContent = level(); };
 $('speak').onclick = () => {
+  if (!worker) return start();
   const text = $('text').value.trim();
   if (!text) return say('文字を入れてください');
   $('speak').disabled = true;
   worker.said = text;
-  worker.postMessage({ text, voice: document.querySelector('[name=v]:checked').value });
+  worker.level = level();
+  worker.postMessage({ text, pitch: +$('pitch').value, voice: document.querySelector('[name=v]:checked').value });
 };
+start();
 </script></body></html>
