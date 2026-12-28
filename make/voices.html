@@ -52,8 +52,10 @@ td:last-child{text-align:right;word-break:break-word}
 .kinds button{display:flex;flex-direction:column;min-width:0;padding:6px 0 8px;background:#fff;color:#222;border:2px solid #c5ccd6;border-radius:10px;font-size:15px;font-weight:bold;line-height:1.25}
 .kinds svg{width:100%;height:92px}
 .kinds small{margin-top:2px;text-wrap:balance;word-break:auto-phrase;color:#555;font-size:12px;font-weight:normal}
+.kinds [data-kind^=beat] small{word-break:keep-all}
 .kinds button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
 .ver{text-align:center;color:#757575;font-size:.75em;margin-top:24px}
+@media(max-width:359px){.kinds{gap:4px}.kinds button{font-size:13px}.kinds small{font-size:11px}}
 @media(min-width:700px){body{max-width:640px;font-size:1.1em}}
 </style>
 <style>#msg{position:sticky;bottom:0;background:#f5f5f5;padding:6px;margin:0}#msg:empty{display:none}.card h2{display:flex;align-items:center;gap:8px;color:#333;font-size:1.1em}.card h2 b{flex:1;min-width:0;word-break:break-word}.card .btns{margin-top:0}</style>

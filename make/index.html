@@ -53,8 +53,10 @@ td:last-child{text-align:right;word-break:break-word}
 .kinds button{display:flex;flex-direction:column;min-width:0;padding:6px 0 8px;background:#fff;color:#222;border:2px solid #c5ccd6;border-radius:10px;font-size:15px;font-weight:bold;line-height:1.25}
 .kinds svg{width:100%;height:92px}
 .kinds small{margin-top:2px;text-wrap:balance;word-break:auto-phrase;color:#555;font-size:12px;font-weight:normal}
+.kinds [data-kind^=beat] small{word-break:keep-all}
 .kinds button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
 .ver{text-align:center;color:#757575;font-size:.75em;margin-top:24px}
+@media(max-width:359px){.kinds{gap:4px}.kinds button{font-size:13px}.kinds small{font-size:11px}}
 @media(min-width:700px){body{max-width:640px;font-size:1.1em}}
 </style>
 <style>
@@ -731,13 +733,14 @@ function show(next, how, far) {
 function unused() {
   try { return !!over && over.contentWindow.unused(); } catch (e) { return false; }
 }
-// なくなると困るもの: 'saving' (保存の途中)、'voice' (保存していない声)、'' (ない)
+// なくなると困るもの: 'saving' (保存の途中)、'voice' (保存していない声)、'motion' (保存していない動き)、'' (ない)
 function risk() {
   var why = '';
   // 声を作らない画面には、risk がない。画面を取りに行けなかったときは、触れない
   try { why = frame.contentWindow.risk(); } catch (e) {}
-  return why || (unused() ? 'voice' : '');
+  return why !== 'saving' && unused() ? 'voice' : why;
 }
+function unsaved(why) { return why === 'motion' ? 'まだ保存していない動きがあります。' : 'まだ保存していない声があります。'; }
 function ask(text, no, yes, then) {
   act = then;
   el('ask').textContent = text;
@@ -866,8 +869,9 @@ function another() {
 }
 el('other').onclick = function () {
   if (state !== 'lost' || picking || calm()) return;
-  if (!risk()) return another();
-  ask('まだ保存していない声があります。ほかのとものてを選ぶと、消えます。', 'やめる', '選ぶ', another);
+  var why = risk();
+  if (!why) return another();
+  ask(unsaved(why) + 'ほかのとものてを選ぶと、消えます。', 'やめる', '選ぶ', another);
 };
 
 function leave() {
@@ -882,7 +886,7 @@ el('cut').onclick = function () {
   var why = risk();
   if (!why) leave();
   else if (why === 'saving') ask('保存の途中です。今切ると、保存されません。', '続ける', '切る', leave);
-  else ask('まだ保存していない声があります。切ると、消えます。', '切らない', '切る', leave);
+  else ask(unsaved(why) + '切ると、消えます。', '切らない', '切る', leave);
 };
 // つながったままだと、とものては、どのスマホの一覧にも出ない。ほかのアプリへ移っただけでは、来ない知らせ
 window.addEventListener('pagehide', function () {
@@ -982,7 +986,7 @@ function enter(win) {
     var a = e.target.closest('a[href]'), why = a && risk();
     if (!why) return;
     e.preventDefault();
-    ask(why === 'saving' ? '保存の途中です。今戻ると、保存されません。' : 'まだ保存していない声があります。戻ると、消えます。', why === 'saving' ? '続ける' : '戻らない', '戻る', function () {
+    ask(why === 'saving' ? '保存の途中です。今戻ると、保存されません。' : unsaved(why) + '戻ると、消えます。', why === 'saving' ? '続ける' : '戻らない', '戻る', function () {
       win.onbeforeunload = null;
       win.location.href = a.href;
     });
