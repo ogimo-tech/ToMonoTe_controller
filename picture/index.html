@@ -1,0 +1,693 @@
+<!DOCTYPE html><!-- tools/build_make_page.py が作った。手で直さない --><html lang="ja"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>とものて コントローラに出る絵</title><link rel="icon" href="data:,">
+<style>
+/* 色と形は、見本 (docs/specs/2026-12-29-action-picture-mock.png) と、録音の画面 (web/voice) に合わせてある */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font-family:-apple-system,'Helvetica Neue','Hiragino Sans',Arial,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#eef4ff;color:#333;line-height:1.5}
+h1{font-size:1.2em;color:#1a4a8a;margin:0 0 10px;outline:0!important}
+p{margin:8px 0;overflow-wrap:anywhere}
+p,label,.msg{text-wrap:balance;word-break:auto-phrase}
+button,.btn{display:block;width:100%;min-height:48px;margin-top:10px;padding:10px 16px;font-size:1em;font-weight:bold;border:none;border-radius:8px;background:#2467b3;color:#fff;cursor:pointer;text-decoration:none;text-align:center;font-family:inherit}
+button:active{background:#1a4a8a}
+.back{background:#707070}
+.go{background:#2e7d32}
+button:disabled{background:#bbb}
+input,textarea{display:block;width:100%;min-width:0;min-height:44px;padding:10px 12px;font-size:16px;line-height:1.5;border-radius:8px;border:1px solid #999;background:#fff;color:#333;font-family:inherit}
+label{display:block;margin:12px 0 4px;font-weight:bold}
+.card{padding:16px;background:#fff;border-radius:12px}
+.note{color:#5a5a5a;font-size:.9em}
+.msg{text-align:center;min-height:1.6em;margin-top:10px;color:#5a5a5a;overflow-wrap:anywhere}
+.msg:empty{display:none}
+.msg.bad{color:#b71c1c;font-weight:bold}
+.msg.good{color:#1b6e20;font-weight:bold}
+:focus-visible{outline:3px solid #f0a000;outline-offset:2px}
+/* 今ある絵。帯は、できあがりの絵と同じ割合 */
+#tiles{--big:13px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+#tiles button{container-type:inline-size;min-width:0;margin:0;padding:2px;background:#000;border-radius:4px;overflow:hidden;color:#000}
+/* 下の帯 (#foot) に隠れない所まで、動かす */
+#tiles button{scroll-margin:10px 0 115px}
+#tiles button[aria-pressed=true]{outline:5px solid #2467b3;outline-offset:0}
+#tiles b{display:block;overflow:hidden;height:22px;padding:0 2px;background:#00b0f0;font-size:13px;line-height:22px;white-space:nowrap;text-overflow:ellipsis}
+/* 長い名前は、帯に入る大きさまで小さく。--n は字の数 */
+@supports (width:1cqw){#tiles b{font-size:min(var(--big),calc(94cqw/var(--n)))}}
+#tiles img{display:block;width:100%;height:auto;aspect-ratio:480/254;margin-top:2px;background:#fff}
+/* 写真。指で動かす間、ページの方が動かないように */
+#stage{display:block;width:100%;aspect-ratio:1.89;border-radius:8px;background:#4a5568;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+input[type=range]{height:44px;padding:0;border:0;background:none;accent-color:#1a4a8a}
+#prompt{height:auto;background:#f5f7fb;resize:none;overflow:hidden}
+.ends{display:flex;justify-content:space-between;margin-top:-8px;color:#5a5a5a;font-size:.9em}
+ol{margin:12px 0 0;padding-left:1.6em}
+li{margin:4px 0}
+#look{display:block;width:240px;max-width:100%;margin:0 auto}
+#shot img{display:block;max-width:100%;height:auto;margin:12px auto 0}
+/* 一覧は長い。選んだら、下までたどらなくても決められるように */
+.list #foot{position:sticky;bottom:0;margin:12px -16px 0;padding:10px 16px;background:#fff;border-top:1px solid #ccd3de;box-shadow:0 -4px 10px #0002}
+.list #out{display:flex;align-items:center;gap:12px}
+.list #out label{display:none}
+.list #look{width:112px;margin:0;flex-shrink:0}
+.list #go{margin:0}
+#private,#credit{text-align:center}
+@media(max-width:359px){#tiles{gap:6px}}
+@media(min-width:700px){body{max-width:640px;font-size:1.1em}#tiles{--big:15px;grid-template-columns:repeat(4,1fr)}#tiles b{height:26px;line-height:26px}#tiles button{scroll-margin-bottom:130px}}
+</style></head><body>
+<main class="card" id="card">
+<h1 id="title" tabindex="-1"></h1>
+<div id="start"><p id="whose"></p>
+<div id="try" hidden><p class="note">これは、試すための画面です。できた絵は、このスマホやパソコンに保存できます。とものてには入りません。</p>
+<label for="name">名前</label><input type="text" id="name" maxlength="80" autocomplete="off" placeholder="例: おさんぽ"></div>
+<button id="toart">今ある絵から選ぶ</button>
+<button id="tophoto">写真・画像を選ぶ</button>
+<button id="toai">AI に描いてもらう</button></div>
+<div id="art" hidden><input type="search" id="find" aria-label="言葉でさがす" placeholder="&#x1F50D; 言葉でさがす" autocomplete="off">
+<div id="tiles"></div>
+<p class="note" id="nothing" hidden>その言葉の絵はありません。ほかの言葉でさがすか、写真や AI の絵を使ってください。</p>
+<button id="reload" hidden>もう一度読み込む</button></div>
+<div id="photo" hidden><p class="note" id="empty">写真や画像を 1 枚選んでください。この後で、使う所を決めます。</p>
+<div id="cut" hidden><canvas id="stage" tabindex="0" role="img" aria-label="選んだ写真。指か、矢印のキーで動かします"></canvas>
+<p class="note">指で動かして、使う所を枠に合わせます</p>
+<label for="zoom">大きさ</label><input type="range" id="zoom" min="0" max="2" step="any" value="0"><div class="ends"><span>全体</span><span>大きく</span></div></div></div>
+<div id="ai" hidden><label for="what">どんな絵？</label><input type="text" id="what" maxlength="100" autocomplete="off" placeholder="例: 犬といっしょに散歩している子ども">
+<label for="prompt">AI へのお願いの文（自動で作ります）</label><textarea id="prompt" readonly rows="1"></textarea>
+<button id="copy">文をコピーする</button>
+<div class="msg" role="status" id="copied"></div>
+<ol><li>ChatGPT や Gemini に貼り付ける</li><li>できた絵を、スマホに保存する</li><li>下のボタンで、その絵を選ぶ</li></ol>
+<button id="drawn">できた絵を選ぶ</button>
+<p class="note">この後で、使う所を決めます</p></div>
+<div id="foot"><div id="out" hidden><label>できあがり</label><canvas id="look" width="480" height="330" role="img"></canvas>
+<button class="go" id="go"></button></div>
+<div class="msg" role="status" id="msg"></div>
+<div id="made" hidden><div id="shot"></div><a class="btn" id="save" download="tomonote-e.jpg">この絵を保存する</a></div></div>
+<button id="another" hidden></button>
+<button class="back" id="back" hidden>&#8592; 戻る</button>
+</main>
+<input type="file" id="file" accept="image/*" hidden>
+<p class="note" id="private">写真や画像は、インターネットには送りません。</p>
+<p class="note" id="credit">絵: ドロップス（ドロップレット・プロジェクト）</p>
+<script>// コントローラの液晶に出る絵 (名前の帯と、絵) を作る。公開ページ web/picture にも、同じものが入る
+var Picture = (function () {
+  var SIZES = [[240, 165], [160, 110], [120, 72]], HEAD = 32, MOST = 40 * 1024;
+  var FONT = "-apple-system,'Hiragino Sans',Meiryo,'Noto Sans JP',sans-serif";
+
+  // Maker.pack と同じ計算。公開ページには maker.js がない
+  function crc16(bytes, from) {
+    var crc = 0xFFFF;
+    for (var i = from; i < bytes.length; i++) {
+      crc ^= bytes[i] << 8;
+      for (var b = 0; b < 8; b++) crc = ((crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1)) & 0xFFFF;
+    }
+    return crc;
+  }
+
+  // JPG に書いてある大きさが、s と同じか。本体の部品 (tjpgd) が読める、ふつうの形 (SOF0) だけを通す
+  function fits(j, s) {
+    for (var at = 2; j[0] === 0xFF && j[1] === 0xD8 && at + 9 < j.length && j[at] === 0xFF; at += 2 + (j[at + 2] << 8 | j[at + 3])) {
+      var kind = j[at + 1];
+      if (kind === 0xC0) return (j[at + 5] << 8 | j[at + 6]) === s[1] && (j[at + 7] << 8 | j[at + 8]) === s[0];
+      if (kind === 0xDA) return false;
+    }
+    return false;
+  }
+
+  // form: そのブラウザーの作る JPG が、使えない形。もう一度押しても直らない
+  function misfit() { return Object.assign(new Error('絵の形が正しくありません。'), { form: true }); }
+
+  // 'TPIC'、版、枚数、検査の値 (8 バイト目から後ろの crc16)、1 枚ごとに 幅・高さ・場所・長さ (16 ビットずつ)、続けて JPG
+  function pack(jpgs) {
+    var at = HEAD;
+    if (!jpgs || jpgs.length !== SIZES.length) throw new Error('絵は 3 枚です。');
+    var size = jpgs.reduce(function (sum, j, i) {
+      if (!fits(j, SIZES[i])) throw misfit();
+      return sum + j.length;
+    }, HEAD);
+    if (size > MOST) throw new Error('絵が大きすぎます。');
+    var out = new Uint8Array(size), d = new DataView(out.buffer);
+    [84, 80, 73, 67, 1, SIZES.length].forEach(function (v, i) { out[i] = v; });
+    jpgs.forEach(function (j, i) {
+      SIZES[i].concat(at, j.length).forEach(function (v, k) { d.setUint16(8 + i * 8 + k * 2, v, true); });
+      out.set(j, at);
+      at += j.length;
+    });
+    d.setUint16(6, crc16(out, 8), true);
+    return out;
+  }
+
+  function unpack(bytes) {
+    // 別の窓 (web/make の外側) で作られたものは、instanceof では見分けられない
+    var whole = Object.prototype.toString.call(bytes) === '[object ArrayBuffer]', at = HEAD;
+    if (!whole && !ArrayBuffer.isView(bytes)) return null;
+    var b = whole ? new Uint8Array(bytes) : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (b.length < HEAD || b.length > MOST) return null;
+    var d = new DataView(b.buffer, b.byteOffset, b.length);
+    if (d.getUint32(0) !== 0x54504943 || b[4] !== 1 || b[5] !== SIZES.length || d.getUint16(6, true) !== crc16(b, 8)) return null;
+    var list = SIZES.map(function (s, i) {
+      var v = [0, 2, 4, 6].map(function (k) { return d.getUint16(8 + i * 8 + k, true); }), from = at;
+      at += v[3];
+      return v[0] === s[0] && v[1] === s[1] && v[2] === from && at <= b.length && fits(b.subarray(from, at), s)
+        ? { w: v[0], h: v[1], jpg: b.slice(from, at) } : null;
+    });
+    return at === b.length && list.every(Boolean) ? list : null;
+  }
+
+  // 枠と帯を除いた、絵の入る所
+  function artBox(w, h) {
+    var f = Math.round(w * 0.02), top = f + Math.round(h * 0.23);
+    return { x: f, y: top, w: w - 2 * f, h: h - top - f };
+  }
+
+  // 大きさは、canvas の幅と高さのとおり。art がなければ、絵の所は白
+  function draw(canvas, art, name) {
+    var c = canvas.getContext('2d'), w = canvas.width, h = canvas.height, b = artBox(w, h);
+    var band = b.y - b.x - Math.round(w * 0.017), room = b.w * 0.92, big = band * 0.86, size = big, text = Array.from(String(name || '').trim());
+    function font(px) { c.font = 'bold ' + px + 'px ' + FONT; }
+    function wide() { return c.measureText(text.join('')).width; }
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#00B0F0';
+    c.fillRect(b.x, b.x, b.w, band);
+    c.fillStyle = '#fff';
+    c.fillRect(b.x, b.y, b.w, b.h);
+    if (art) {
+      var aw = art.naturalWidth || art.width, ah = art.naturalHeight || art.height, s = Math.min(b.w / aw, b.h / ah), dw = aw * s, dh = ah * s;
+      // 枠の形は、大きさごとに少し違う。わずかな差なら、すき間を残さず広げる。はっきり違うときは、切らずに、両わきを白くする
+      if (dw > b.w * 0.97) dw = b.w;
+      if (dh > b.h * 0.97) dh = b.h;
+      c.imageSmoothingEnabled = true;
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(art, b.x + (b.w - dw) / 2, b.y + (b.h - dh) / 2, dw, dh);
+    }
+    if (!text.length) return;
+    font(big);
+    if (wide() > room) size = big * room / wide();
+    // これより小さいと、どの液晶でも読めない。後ろを省く
+    if (size < big / 4) {
+      font(size = big / 4);
+      text.push('…');
+      while (text.length > 1 && wide() > room) text.splice(-2, 1);
+    }
+    font(size);
+    c.fillStyle = '#000';
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    // 「middle」の高さは、字の形とブラウザーで違う。漢字の真ん中を、帯の真ん中に合わせる
+    var m = c.measureText('国');
+    c.fillText(text.join(''), w / 2, b.x + band / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  }
+
+  // toBlob は、手の空くのを待って 1 秒以上かかることがある。toDataURL は、その場で終わる
+  function jpgOf(canvas, quality) {
+    var url = canvas.toDataURL('image/jpeg', quality), head = 'data:image/jpeg;base64,';
+    // 「data:,」は、メモリーが足りないときなど。形のせいではない
+    if (url.indexOf(head)) throw url.indexOf('data:image/') ? new Error('絵を作れませんでした。') : misfit();
+    var text = atob(url.slice(head.length)), out = new Uint8Array(text.length);
+    for (var i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
+    return out;
+  }
+
+  // 3 枚を作って、1 つに入れる
+  function make(art, name) {
+    var all = SIZES.map(function (s) {
+      var canvas = document.createElement('canvas');
+      canvas.width = s[0];
+      canvas.height = s[1];
+      draw(canvas, art, name);
+      return canvas;
+    });
+    // 失敗も、約束 (Promise) の形で返す
+    return new Promise(function (done) {
+      for (var percent = 85, jpgs, size; ; percent -= 10) {
+        jpgs = all.map(function (canvas) { return jpgOf(canvas, percent / 100); });
+        size = jpgs.reduce(function (sum, j) { return sum + j.length; }, HEAD);
+        if (size <= MOST || percent <= 45) return done(pack(jpgs));
+      }
+    });
+  }
+
+  function load(blob) {
+    return new Promise(function (done, fail) {
+      var image = new Image(), url = URL.createObjectURL(blob);
+      function end() { URL.revokeObjectURL(url); }
+      image.onload = function () { end(); if (image.naturalWidth) done(image); else fail(new Error('絵を開けませんでした。')); };
+      image.onerror = function () { end(); fail(new Error('絵を開けませんでした。')); };
+      image.src = url;
+    });
+  }
+
+  // いちばん大きい絵から、帯の下だけを取り出して、新しい名前で作り直す
+  function rename(bytes, name) {
+    var list = unpack(bytes);
+    if (!list) return Promise.reject(new Error('絵の形が正しくありません。'));
+    return load(new Blob([list[0].jpg], { type: 'image/jpeg' })).then(function (image) {
+      var b = artBox(list[0].w, list[0].h), art = document.createElement('canvas');
+      art.width = b.w;
+      art.height = b.h;
+      art.getContext('2d').drawImage(image, -b.x, -b.y);
+      return make(art, name);
+    });
+  }
+
+  return { SIZES: SIZES, artBox: artBox, draw: draw, make: make, load: load, pack: pack, unpack: unpack, rename: rename };
+})();
+
+if (typeof module !== 'undefined') module.exports = Picture;
+</script>
+<script id="parts">
+// 家の中のアドレスだけを通す。読み直した結果が打った文字と違うもの (192.168.1 → 192.168.0.1) も断る
+function homeOrigin(text) {
+  try { var o = new URL(text).origin; } catch (e) { return null; }
+  return /^http:\/\/(10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|127\.0\.0\.1|tomonote-[0-9a-f]{4}\.local)(:\d+)?$/.test(o)
+    && String(text).toLowerCase().indexOf(o) === 0 ? o : null;
+}
+// 同じ出どころの Bluetooth のページ (web/make) に、重ねて出されたとき。声を渡す相手は、そのページが知っている。
+// よその出どころの親は、触ると例外になる
+function holderOf(text, win) {
+  try {
+    var hand = text === win.location.origin && win.parent !== win && win.parent.hand;
+    return hand && typeof hand.maker === 'function' ? hand : null;
+  } catch (e) { return null; }
+}
+// 向きを変える字 (アラビア文字などの間に入れるもの) は、名前の後の文まで逆さにするので、除く
+function cleanName(text) {
+  return Array.from(String(text || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').trim()).slice(0, 80).join('');
+}
+// ひらがな・カタカナ・全角・大文字の違いをなくす
+function plain(text) {
+  return text.normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0x60); }).replace(/[\s・!?。、]/g, '');
+}
+function found(words, query) {
+  var q = plain(query);
+  return !query.trim() || !!q && words.some(function (w) { return plain(w).indexOf(q) >= 0; });
+}
+// いちばん小さい倍率。写真 (w×h) の全体が、ちょうど枠に入る。1 倍は、すき間なく枠いっぱい
+function leastOf(w, h, shape) { return Math.min(w, h * shape) / Math.max(w, h * shape); }
+// 写真から使う所。x・y は、その真ん中。shape は、絵の入る所の 幅÷高さ。写真の方が小さい向きでは、写真を真ん中に置く
+function cropOf(w, h, shape, zoom, x, y) {
+  var z = Math.min(4, Math.max(leastOf(w, h, shape), isNaN(zoom) ? 1 : zoom)), cw = Math.min(w, h * shape) / z, ch = cw / shape;
+  function inside(at, size, full) { return size >= full ? full / 2 : Math.min(full - size / 2, Math.max(size / 2, at)); }
+  var cx = inside(x, cw, w), cy = inside(y, ch, h);
+  return { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch, cx: cx, cy: cy, zoom: z };
+}
+// 持っておく写真の大きさ。4 倍にしても足りる大きさまで縮める。スマホの canvas は、大きすぎると真っ白になる
+function fitPhoto(w, h, box) {
+  var s = Math.min(1, Math.max(box.w * 4 / w, box.h * 4 / h), 4000 / Math.max(w, h));
+  return [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
+}
+function promptOf(what) {
+  return '「' + what + '」のイラストを 1 枚描いてください。横長、白い背景、太い線、はっきりした色。小さな画面でも分かるように、できるだけ単純に。文字は入れないでください。';
+}
+</script>
+<script>
+var ART = 'art-1/';
+var query = new URLSearchParams(location.search), from = homeOrigin(query.get('from')), how = query.get('how');
+// 名前は # の後ろで受け取る。# から後ろは、サーバーに送られない。読んだら消し、読み直したときのために、履歴の印に残す
+var label = cleanName(location.hash ? new URLSearchParams(location.hash.slice(1)).get('name') : history.state && history.state.name);
+var holder = holderOf(query.get('from'), window), framed = window.parent !== window;
+if (holder) from = location.origin;
+var BOX = Picture.artBox(240, 165), SHAPE = BOX.w / BOX.h;
+var TITLES = { start: 'コントローラに出る絵', art: '今ある絵から選ぶ', photo: '写真・画像を選ぶ', ai: 'AI に描いてもらう' };
+// now: 出ている画面、trail: 枠の中で開いたときの、たどってきた画面、shown: 画面が替わった時刻
+var now = 'start', trail = ['start'], shown = 0;
+// pictures: 画面ごとの、選んだ絵。photo: 選んだ写真、cut: その使う所、whole: 全体が入る大きさから始める (AI の絵)、given: 渡し終えた、job: 渡している途中、asked: 後から選んだものだけを使うための番号
+var pictures = { art: null, photo: null }, photo = null, cut = null, whole = false, given = false, job = null, asked = 0, shotUrl = '';
+
+function el(id) { return document.getElementById(id); }
+function say(text, kind) {
+  el('msg').textContent = text;
+  el('msg').className = 'msg' + (kind ? ' ' + kind : '');
+  el('foot').hidden = !text && el('out').hidden;
+}
+
+// ---- 画面の行き来 ----
+function view(to) {
+  now = to;
+  asked++;
+  ['start', 'art', 'photo', 'ai'].forEach(function (n) { el(n).hidden = n !== to; });
+  el('title').textContent = TITLES[to];
+  el('card').className = 'card' + (to === 'art' ? ' list' : '');
+  el('back').hidden = to === 'start';
+  el('private').hidden = to === 'art';
+  el('copied').textContent = '';
+  changed();
+  if (to === 'art') tiles();
+  if (to === 'photo') paint();
+  if (to === 'ai') {
+    if (!el('what').value) el('what').value = label;
+    write();
+  }
+  shown = Date.now();
+  window.scrollTo(0, 0);
+  el('title').focus({ preventScroll: true });
+}
+// 端末の「戻る」で、ページから出ずに、1 つ前の画面へ。枠の中では、端末の「戻る」は、外のページのもの
+function visit(to) {
+  if (framed) trail.push(to); else history.pushState({ view: to, name: label }, '');
+  view(to);
+}
+function back() {
+  if (!framed) return history.back();
+  trail.pop();
+  view(trail[trail.length - 1] || 'start');
+}
+window.addEventListener('popstate', function (e) { view(e.state && e.state.view || 'start'); });
+// 続けて 2 回押したときに、同じ所に出た次のボタンが押されないように。画面だけでなく、決めるボタンと保存のボタンが出たときも、shown を入れる
+document.addEventListener('click', function (e) {
+  if (Date.now() - shown > 500) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+// ---- できあがり ----
+// 選んだもの・名前・使う所が変わったら、渡している途中のものは、もう今の絵ではない
+function changed() {
+  var art = pictures[now];
+  drop();
+  given = false;
+  el('made').hidden = true;
+  if (art && el('out').hidden) shown = Date.now();
+  el('out').hidden = !art;
+  say('');
+  el('go').textContent = 'この絵にする';
+  el('another').hidden = now !== 'photo';
+  el('another').textContent = photo ? '別の写真・画像を選ぶ' : '写真・画像を選ぶ';
+  if (!art) return;
+  el('look').setAttribute('aria-label', 'できあがり。名前は「' + label + '」');
+  // 写真は、動かすたびに paint が描く
+  if (now !== 'photo') Picture.draw(el('look'), art, label);
+}
+// 重ねて出したページ (web/make) が、閉じる前に聞くため
+function unused() { return !!photo && !given; }
+
+// ---- 今ある絵 ----
+var list = null;
+function tiles() {
+  if (list) return;
+  list = [];
+  el('reload').hidden = true;
+  fetch(ART + 'list.json').then(function (r) {
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }).then(function (items) {
+    list = items;
+    items.forEach(function (it) {
+      var b = document.createElement('button'), t = document.createElement('b'), i = document.createElement('img');
+      t.textContent = it.words[0];
+      t.style.setProperty('--n', it.words[0].length);
+      i.loading = 'lazy';
+      i.alt = '';
+      i.width = 480;
+      i.height = 254;
+      i.src = ART + ('0' + it.n).slice(-2) + '.jpg';
+      b.setAttribute('aria-pressed', false);
+      b.onclick = function () { pick(it, b, i.src); };
+      b.append(t, i);
+      it.button = b;
+      el('tiles').appendChild(b);
+    });
+    search();
+  }).catch(function () {
+    list = null;
+    el('tiles').textContent = '';
+    el('reload').hidden = false;
+    if (now === 'art') say('絵を読み込めませんでした。インターネットにつながっているか確かめてください。', 'bad');
+  });
+}
+function search() {
+  var any = false;
+  if (!list || !list.length) return;
+  list.forEach(function (it) {
+    it.button.hidden = !found(it.words, el('find').value);
+    any = any || !it.button.hidden;
+  });
+  el('nothing').hidden = any;
+}
+function pick(it, button, src) {
+  var mine = ++asked, image = new Image();
+  image.onload = function () {
+    if (mine !== asked) return;
+    list.forEach(function (x) { x.button.setAttribute('aria-pressed', x === it); });
+    pictures.art = image;
+    changed();
+    // 一覧の方は、初めに取れていないことがある
+    if (!button.lastChild.naturalWidth) button.lastChild.src = src;
+    // 下に出た帯に、選んだ絵が隠れないように
+    button.scrollIntoView({ block: 'nearest' });
+  };
+  image.onerror = function () { if (mine === asked) say('その絵を読み込めませんでした。もう一度押してください。', 'bad'); };
+  image.src = src;
+}
+
+// ---- 写真・画像 ----
+function choose() { el('file').click(); }
+el('file').onchange = function () {
+  var file = this.files[0], mine = ++asked;
+  // 切り抜く画面で選び直したときは、前と同じ始め方
+  if (now !== 'photo') whole = now === 'ai';
+  // 同じ写真をもう一度選んだときも、知らせが来るように
+  this.value = '';
+  if (!file) return;
+  drop();
+  say('読み込んでいます…');
+  Picture.load(file).then(keep).then(function (canvas) {
+    if (mine !== asked) return;
+    // 使い終わった写真のメモリーを、iPhone にすぐ返す
+    if (photo) photo.width = 0;
+    photo = canvas;
+    cut = cropOf(photo.width, photo.height, SHAPE, whole ? 0 : 1, photo.width / 2, photo.height / 2);
+    pictures.photo = document.createElement('canvas');
+    pictures.photo.width = BOX.w * 2;
+    pictures.photo.height = BOX.h * 2;
+    if (now === 'photo') { changed(); paint(); } else visit('photo');
+  }).catch(function () {
+    if (mine !== asked) return;
+    say((/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name)
+      ? 'この写真の形 (HEIC) は、このブラウザーでは開けません。写真を画面に出して、スクリーンショットを撮り、その絵を選んでください。'
+      : 'この絵は、開けませんでした。ほかの写真 (JPG) か画像 (PNG) を選んでください。') + (photo && now === 'photo' ? '前の写真は、残っています。' : ''), 'bad');
+  });
+};
+function keep(image) {
+  var size = fitPhoto(image.naturalWidth, image.naturalHeight, BOX), canvas = document.createElement('canvas'), c = canvas.getContext('2d');
+  canvas.width = size[0];
+  canvas.height = size[1];
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(image, 0, 0, size[0], size[1]);
+  // 大きすぎる写真を、何も描かずに終えるブラウザーがある
+  if (!new Uint32Array(c.getImageData(0, 0, size[0], size[1]).data.buffer).some(Boolean)) throw new Error('空');
+  // 透けた所は白
+  c.globalCompositeOperation = 'destination-over';
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, size[0], size[1]);
+  return canvas;
+}
+// 枠の幅は、写真を出す所の 74%。k は、写真の 1 点が、画面の何点か
+function frameOf() {
+  var s = el('stage'), w = s.width * 0.74, h = w / SHAPE;
+  return { x: (s.width - w) / 2, y: (s.height - h) / 2, w: w, h: h, k: w / cut.w };
+}
+// 枠の中を、c の (x, y) から、写真の 1 点を k 点にして描く。写真の足りない所は白
+function lay(c, x, y, w, h, k) {
+  c.fillStyle = '#fff';
+  c.fillRect(x, y, w, h);
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(photo, x - cut.x * k, y - cut.y * k, photo.width * k, photo.height * k);
+}
+function trim() { lay(pictures.photo.getContext('2d'), 0, 0, BOX.w * 2, BOX.h * 2, BOX.w * 2 / cut.w); }
+var painting = 0;
+function paint() {
+  el('cut').hidden = !photo;
+  el('empty').hidden = !!photo;
+  if (photo && !painting) painting = requestAnimationFrame(function () {
+    painting = 0;
+    if (now !== 'photo') return;
+    var s = el('stage'), c = s.getContext('2d'), dots = Math.min(2, window.devicePixelRatio || 1);
+    s.width = Math.max(1, Math.round(s.clientWidth * dots));
+    s.height = Math.max(1, Math.round(s.clientHeight * dots));
+    var f = frameOf();
+    lay(c, f.x, f.y, f.w, f.h, f.k);
+    c.fillStyle = 'rgba(0,0,0,.5)';
+    c.beginPath();
+    c.rect(0, 0, s.width, s.height);
+    c.rect(f.x, f.y, f.w, f.h);
+    c.fill('evenodd');
+    c.lineWidth = 3 * dots;
+    c.strokeStyle = '#fff';
+    c.strokeRect(f.x, f.y, f.w, f.h);
+    trim();
+    Picture.draw(el('look'), pictures.photo, label);
+    // つまみは、倍率の対数。どこでも、同じだけ動かせば同じだけ大きくなる
+    var least = leastOf(photo.width, photo.height, SHAPE);
+    el('zoom').min = Math.log2(least);
+    el('zoom').value = Math.log2(cut.zoom);
+    el('zoom').setAttribute('aria-valuetext', cut.zoom < least * 1.001 ? '全体' : cut.zoom.toFixed(1) + ' 倍');
+  });
+}
+// 使う所を、画面の点で (dx, dy) だけ動かし、画面の (px, py) にある所を動かさずに、times 倍にする
+function shift(dx, dy, times, px, py) {
+  var s = el('stage'), dots = s.width / s.clientWidth, f = frameOf();
+  var next = cropOf(photo.width, photo.height, SHAPE, cut.zoom * times, cut.cx, cut.cy), less = 1 - next.w / cut.w;
+  var ox = (px * dots - s.width / 2) / f.k, oy = (py * dots - s.height / 2) / f.k;
+  cut = cropOf(photo.width, photo.height, SHAPE, next.zoom, cut.cx + ox * less - dx * dots / f.k * (1 - less), cut.cy + oy * less - dy * dots / f.k * (1 - less));
+  changed();
+  paint();
+}
+// 触っている指。1 本でも 2 本でも、真ん中の動きと、真ん中からの遠さの変わり方だけを見る
+var fingers = new Map();
+function touched(e) {
+  var r = el('stage').getBoundingClientRect();
+  fingers.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top });
+}
+function middle() {
+  var all = Array.from(fingers.values()), n = all.length, x = 0, y = 0, far = 0;
+  all.forEach(function (p) { x += p.x / n; y += p.y / n; });
+  all.forEach(function (p) { far += Math.hypot(p.x - x, p.y - y) / n; });
+  return { x: x, y: y, far: far };
+}
+el('stage').onpointerdown = function (e) {
+  if (e.pointerType === 'mouse' && e.button) return;
+  try { this.setPointerCapture(e.pointerId); } catch (x) {}
+  touched(e);
+};
+el('stage').onpointermove = function (e) {
+  if (!photo || !fingers.has(e.pointerId)) return;
+  var was = middle();
+  touched(e);
+  var is = middle();
+  shift(is.x - was.x, is.y - was.y, was.far > 10 && is.far > 10 ? is.far / was.far : 1, was.x, was.y);
+};
+el('stage').onpointerup = el('stage').onpointercancel = el('stage').onlostpointercapture = function (e) { fingers.delete(e.pointerId); };
+el('stage').onkeydown = function (e) {
+  var step = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  shift(step[0], step[1], 1, 0, 0);
+};
+// touch-action を守らないブラウザーでも、ページが動いたり、大きくなったりしないように
+['gesturestart', 'touchmove'].forEach(function (type) {
+  el('stage').addEventListener(type, function (e) { e.preventDefault(); }, { passive: false });
+});
+el('zoom').oninput = function () {
+  cut = cropOf(photo.width, photo.height, SHAPE, Math.pow(2, this.value), cut.cx, cut.cy);
+  changed();
+  paint();
+};
+window.addEventListener('resize', function () { if (now === 'photo') paint(); if (now === 'ai') write(); });
+
+// ---- AI ----
+function write() {
+  var t = el('prompt');
+  t.value = promptOf(el('what').value.trim() || '…');
+  t.style.height = 'auto';
+  t.style.height = t.scrollHeight + 2 + 'px';
+}
+function copy() {
+  var text = el('prompt').value;
+  function tell(words, kind) {
+    el('copied').textContent = words;
+    el('copied').className = 'msg ' + kind;
+  }
+  if (!el('what').value.trim()) {
+    tell('どんな絵かを、上に入れてください。', 'bad');
+    return el('what').focus();
+  }
+  Promise.resolve().then(function () { return navigator.clipboard.writeText(text); }).catch(function () {
+    // iPhone は、focus の後の setSelectionRange でしか選べない
+    el('prompt').focus();
+    el('prompt').setSelectionRange(0, text.length);
+    if (!document.execCommand('copy')) throw new Error('断られた');
+  }).then(function () { tell('コピーしました', 'good'); }, function () { tell('自動でコピーできませんでした。青くなった文を長く押して、「コピー」を選んでください（パソコンは Ctrl+C）。', 'bad'); });
+}
+
+// ---- 渡す ----
+var AGAIN = holder ? 'この画面を閉じて、もう一度、絵を選ぶボタンを押してください。' : 'とものての画面で、もう一度、絵を選ぶボタンを押してください。';
+var GONE = '前の画面がなくなっています。' + AGAIN;
+var LOST = '前の画面から返事がありません。前の画面を開いたままにして、もう一度押してください。それでもだめなら、' + AGAIN;
+var FORM = 'このブラウザーでは、絵を作れません (JPG の形が違うため)。別のスマホか、パソコンで試してください。';
+function give() {
+  drop();
+  // まだ読み込んでいる絵が後から届いても、今見えている絵を渡す
+  asked++;
+  var j = job = { to: from, win: holder ? holder.maker() : window.opener };
+  if (from && (!j.win || j.win.closed)) return fail(GONE);
+  el('go').disabled = true;
+  say(from ? '渡しています…' : '作っています…');
+  // 動かした直後で、まだ描いていないことがある
+  if (now === 'photo') trim();
+  Picture.make(pictures[now], label).then(function (bytes) {
+    if (job !== j) return;
+    if (!from) return offer(bytes);
+    j.bytes = bytes.buffer;
+    post(j);
+  }).catch(function (e) {
+    if (job !== j) return;
+    fail(e.form ? FORM : '絵を作れませんでした。もう一度押すか、ほかの絵を選んでください。');
+    if (e.form) el('go').textContent = 'この絵にする';
+  });
+}
+function post(j) {
+  clearTimeout(j.timer);
+  j.timer = setTimeout(function () { fail(LOST); }, 10000);
+  j.sent = true;
+  j.win.postMessage({ tomonote: 'picture', bytes: j.bytes }, j.to);
+}
+function drop() {
+  if (job) clearTimeout(job.timer);
+  job = null;
+  el('go').disabled = false;
+}
+// job は残す。遅れて届いたら、「渡しました」に直す
+function fail(why) {
+  clearTimeout(job.timer);
+  el('go').disabled = false;
+  el('go').textContent = from ? 'もう一度渡す' : 'もう一度作る';
+  say((from ? '渡せませんでした。' : '') + why, 'bad');
+  el('msg').scrollIntoView({ block: 'nearest' });
+}
+window.addEventListener('message', function (e) {
+  if (!from || !job || e.origin !== job.to || e.source !== job.win || !e.data) return;
+  if (e.data.tomonote === 'ready' && job.bytes) post(job);
+  // 絵を送る前に来たものは、前の受け渡しへの返事
+  if (e.data.tomonote === 'got' && job.sent) {
+    drop();
+    given = true;
+    el('go').textContent = 'この絵にする';
+    say('渡しました。前の画面に戻ってください', 'good');
+    if (holder) holder.recorded(); else window.close();
+  }
+});
+// とものての画面から開いていないとき。できた絵を見せて、この端末に残す
+function offer(bytes) {
+  drop();
+  given = true;
+  if (shotUrl) URL.revokeObjectURL(shotUrl);
+  shotUrl = URL.createObjectURL(new Blob([Picture.unpack(bytes)[0].jpg], { type: 'image/jpeg' }));
+  var image = new Image(240, 165);
+  image.alt = 'できた絵';
+  image.src = el('save').href = shotUrl;
+  el('shot').replaceChildren(image);
+  el('made').hidden = false;
+  el('out').hidden = true;
+  shown = Date.now();
+  say('できました', 'good');
+  el('made').scrollIntoView({ block: 'nearest' });
+}
+
+el('toart').onclick = function () { visit('art'); };
+el('toai').onclick = function () { visit('ai'); };
+el('tophoto').onclick = function () { whole = false; if (photo) visit('photo'); else choose(); };
+el('another').onclick = el('drawn').onclick = choose;
+el('back').onclick = back;
+el('go').onclick = give;
+el('copy').onclick = copy;
+el('reload').onclick = function () { say(''); tiles(); };
+el('find').oninput = search;
+el('what').oninput = write;
+el('name').oninput = function () { label = cleanName(this.value); };
+el('whose').textContent = !from ? '' : label ? '「' + label + '」の絵を、どう決めますか？' : 'どう決めますか？ 名前は、前の画面で入れると、絵の上に入ります。';
+el('try').hidden = !!from;
+el('name').value = label;
+history.replaceState({ view: 'start', name: label }, '', location.pathname + location.search);
+view('start');
+// 前の画面で決め方まで選んであるとき (?how=art・photo・ai)
+if (['art', 'photo', 'ai'].indexOf(how) >= 0) visit(how);
+</script></body></html>
