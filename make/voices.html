@@ -168,10 +168,11 @@ function nameOf(id) {
   return c ? c.name : NAMES[id] || String(id);
 }
 
-// 番号の選択肢。none があれば「なし」も入れる
-function options(selected, none, names) {
+// 番号の選択肢。none があれば「なし」も入れる。max を超える番号は、今入っている分だけ
+function options(selected, none, names, max) {
   var h = none ? '<option value="0">(なし)</option>' : '', found = none && !selected;
   function add(n, text) {
+    if (n > max && n !== selected) return;
     if (n === selected) found = true;
     h += '<option value="' + n + '"' + (n === selected ? ' selected' : '') + '>' + n + text + '</option>';
   }

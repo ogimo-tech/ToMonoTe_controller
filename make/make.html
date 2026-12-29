@@ -70,7 +70,15 @@ td:last-child{text-align:right;word-break:break-word}
 #pinned{position:relative;z-index:1;margin:0 -12px;padding:6px 12px;background:#fff;border-bottom:2px solid #c5ccd6;box-shadow:0 3px 6px #0002}
 #pinned.stay{position:sticky;top:0}
 .head{display:grid;grid-template-columns:106px 1fr;gap:8px;align-items:center}
-.none .head{display:block}
+/* 「くわしく」では、大きな手の絵が下にあるので、1 列にして低くする */
+.head.wide{grid-template-columns:64px 1fr 64px;text-align:center}
+.wide #handeasy{display:none}
+.wide div{display:contents}
+.wide #prev{order:-1}
+.head.wide .two button{padding:6px 0}
+#easy .wide #which{margin:0;font-size:15px}
+#which span{display:inline-block}
+.none .head{display:block!important}
 .none .some{display:none!important}
 #line{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #line *,#strip *,.kinds svg{pointer-events:none}
@@ -98,11 +106,18 @@ td:last-child{text-align:right;word-break:break-word}
 .tabs button{border:2px solid #1a4a8a;border-radius:8px 0 0 8px;background:#fff;color:#1a4a8a;font-weight:bold}
 .tabs button+button{border-radius:0 8px 8px 0}
 .tabs [aria-pressed=true]{background:#1a4a8a;color:#fff}
-.val{display:grid;grid-template-columns:7.4em 48px minmax(0,1fr) 48px;gap:6px;align-items:center;margin:8px 0;line-height:1.3}
-.val button{padding:0;font-size:1.3em}
-.val input{padding:0;text-align:center;font-weight:bold;font-size:18px}
-.val label{font-weight:bold}
-.val small{display:block;word-break:keep-all;color:#666;font-weight:normal;font-size:12px}
+#beside{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:8px;align-items:center}
+#beside #see{height:88px;margin:0;padding:4px}
+#handbig{display:block;width:100%;height:150px}
+/* 低い画面でも、手の絵を見ながら、かたむきのつまみまで使えるように。Bluetooth のページでは、上の帯の分だけ低い */
+@media(max-height:660px){#handbig{height:110px}}
+#see{word-break:keep-all}
+.ang{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:0 10px;align-items:center;margin-bottom:6px}
+.ang p{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;margin:0;font-weight:bold;line-height:1.4}
+.ang b{font-size:18px}
+.ang button{padding:0;font-size:1.3em}
+.ang input{width:100%;height:44px;margin:0;accent-color:#1a4a8a;touch-action:pan-y}
+.ends{grid-column:2;display:flex;justify-content:space-between;margin-top:-10px;color:#666;font-size:12px;line-height:1.3;pointer-events:none}
 /* 固定した所のすぐ下に、重ねて出す。いつも見えて、出ても下のボタンがずれない */
 #msgeasy{position:absolute;left:0;right:0;top:100%;min-height:0;margin:0;padding:8px 12px;background:#fff3cd;font-size:.95em;line-height:1.3;pointer-events:none}
 #msgeasy:empty{padding:0}
@@ -115,7 +130,7 @@ td:last-child{text-align:right;word-break:break-word}
 #msgfile{overflow-wrap:break-word}
 summary{min-height:44px;padding:10px 0;color:#1a4a8a;cursor:pointer}
 input[type=color]{width:100%;height:44px;padding:4px;border:1px solid #aaa;border-radius:6px;background:#fff}
-@media(max-width:359px){#easy #which{font-size:14px}.val{grid-template-columns:96px 44px minmax(0,1fr) 44px}}
+@media(max-width:374px){#easy #which,#easy .wide #which{font-size:14px}}
 </style></head><body>
 <h1 id="title">新しく作る</h1>
 <div class="warn" id="broken" hidden><p>画面の一部を読み込めませんでした。このままでは保存できません。</p><div class="btns"><button onclick="location.reload()">もう一度読み込む</button></div></div>
@@ -140,7 +155,7 @@ input[type=color]{width:100%;height:44px;padding:4px;border:1px solid #aaa;borde
 <p class="warn"><b>押すと、とものての手が動きます。</b>手を近づけないでください。声は、保存すると鳴ります。</p>
 <div class="msg" role="status" id="msgtry"></div>
 <details id="easy"><summary>動きを直す</summary>
-<div id="pinned"><div class="head"><svg class="some" id="handeasy" viewBox="-72 8 344 248" role="img" aria-label="選んだ動きの、手の絵"></svg>
+<div id="pinned"><div class="head" id="head"><svg class="some" id="handeasy" viewBox="-72 8 344 248" role="img" aria-label="選んだ動きの、手の絵"></svg>
 <div><p id="which" role="status"></p><div class="two some"><button class="back" id="prev">前の丸</button><button class="back" id="next">次の丸</button></div></div></div>
 <svg id="strip" viewBox="0 0 330 44" preserveAspectRatio="none" role="img" aria-label="声の全体と、下に出ている所の絵"></svg>
 <svg id="line" viewBox="0 0 330 146" role="group" aria-label="声の大きさと、手が動く所の番号の絵"></svg>
@@ -150,7 +165,8 @@ input[type=color]{width:100%;height:44px;padding:4px;border:1px solid #aaa;borde
 <div id="pictures"><div class="two"><button class="back" id="early">&#9664; 早く</button><button class="back" id="late">遅く &#9654;</button></div>
 <p class="lab">指の形</p><div class="kinds" id="shapes"></div>
 <p class="lab">手のかたむき</p><div class="kinds" id="tilts"></div></div>
-<div id="numbers" hidden></div>
+<div id="fine" hidden><div id="beside"><svg id="handbig" viewBox="-72 8 344 248" role="img" aria-label="選んだ動きの、大きな手の絵"></svg></div>
+<div id="numbers"></div></div>
 <button class="danger" id="minus"></button>
 <button id="see"></button></div></details>
 </div></div>
@@ -209,10 +225,11 @@ function nameOf(id) {
   return c ? c.name : NAMES[id] || String(id);
 }
 
-// 番号の選択肢。none があれば「なし」も入れる
-function options(selected, none, names) {
+// 番号の選択肢。none があれば「なし」も入れる。max を超える番号は、今入っている分だけ
+function options(selected, none, names, max) {
   var h = none ? '<option value="0">(なし)</option>' : '', found = none && !selected;
   function add(n, text) {
+    if (n > max && n !== selected) return;
     if (n === selected) found = true;
     h += '<option value="' + n + '"' + (n === selected ? ' selected' : '') + '>' + n + text + '</option>';
   }
@@ -1190,21 +1207,19 @@ window.onmessage = function (e) {
 
 // ---- 手の絵 ----
 var TURN = -1;  // 手首の + が、正面の絵でどちらへ回るか。実物と見比べて決める
-// 正面から見た手。親指は動かない。h = 人差し指と中指、k = 薬指と小指、t = 手首、o = 濃さ (大きな絵にはない)
+// 正面から見た手。曲げた指は、手のうしろへ倒れて、短く見える。親指は動かない。h = 人差し指と中指、k = 薬指と小指、t = 手首、o = 濃さ (大きな絵にはない)
 function hand(h, k, t, o) {
-  var back = '', front = '';
-  [[62, 98, 58, -7, h], [86, 90, 68, -2, h], [110, 92, 63, 3, k], [133, 102, 50, 9, k]].forEach(function (f) {
-    var b = f[4] / 105, len = f[2] * (1 - b);
-    back += '<rect transform="rotate(' + f[3] * (1 - b) + ' ' + f[0] + ' ' + f[1] + ')" x="' + (f[0] - 10) + '" y="' + (f[1] - len - 6) + '" width="20" height="' + (len + 30) + '" rx="9"/>';
-    if (b > 0.3) front += '<rect x="' + (f[0] - 11) + '" y="' + (f[1] - 8) + '" width="22" height="' + (18 + 32 * b) + '" rx="10" fill="#e3e7ee"/>';
-  });
-  return '<g ' + (o ? 'opacity="' + o : 'id="wrist') + '" transform="rotate(' + TURN * t + ' 100 186)" fill="#fff" stroke="#5b6573" stroke-width="3" stroke-linejoin="round">' + back +
-    '<path d="M52 98Q50 88 62 88L134 90Q146 92 145 106L140 150Q136 176 122 188L76 188Q62 176 56 160L22 122Q12 108 20 102Q28 97 38 106L54 122Z"/>' + front + '</g>';
+  return '<g ' + (o ? 'opacity="' + o : 'id="wrist') + '" transform="rotate(' + TURN * t + ' 100 186)" fill="#fff" stroke="#5b6573" stroke-width="3" stroke-linejoin="round">' +
+    [[62, 98, 58, -7, h], [86, 90, 68, -2, h], [110, 92, 63, 3, k], [133, 102, 50, 9, k]].map(function (f) {
+      var len = f[2] * Math.max(0, Math.cos(f[4] * Math.PI / 180));
+      return '<rect transform="rotate(' + f[3] + ' ' + f[0] + ' ' + f[1] + ')" x="' + (f[0] - 10) + '" y="' + (f[1] - len - 6) + '" width="20" height="' + (len + 30) + '" rx="6"' + (len < f[2] * 0.95 ? ' fill="#d5dbe5"' : '') + '/>';
+    }).join('') +
+    '<path d="M50 104Q50 90 62 90Q74 90 74 100Q74 84 86 84Q98 84 98 98Q98 84 110 84Q122 84 122 100Q122 92 134 92Q146 92 145 108L140 150Q136 176 122 188L76 188Q62 176 56 160L22 122Q12 108 20 102Q28 97 38 106L54 122Z"/><path d="M74 100V118M98 98V118M122 100V118" fill="none"/></g>';
 }
 var BASE = '<path d="M66 186H134L146 250H54Z" fill="#5fbf4a" stroke="#3d8a2e" stroke-width="3"/><rect x="84" y="204" width="32" height="32" rx="4" fill="#333"/><circle cx="100" cy="220" r="11" fill="#888"/>';
 function drawHand(a) {
   el('hand').innerHTML = hand(a[0], a[1], a[2]) + BASE;
-  el('handeasy').innerHTML = hand(a[0], a[1], a[2], 1) + BASE;
+  el('handeasy').innerHTML = el('handbig').innerHTML = hand(a[0], a[1], a[2], 1) + BASE;
 }
 
 // ---- 動き ----
@@ -1256,7 +1271,6 @@ function select(to) {
   kind = to;
   edited = false;
   mark = 0;
-  fault = '';  // 前の動きに打った数字のこと
   showKind();
   if (!pcm) made[0].snd = steps[0].snd;
   setSteps(made);
@@ -1340,43 +1354,20 @@ function wrong(id) {
 
 // ---- 動きを直す ----
 var EDGE = 20, HIGH = 26, LOW = 125;  // 丸が切れないように空ける幅と、丸のまん中の高さ、「＋」のまん中の高さ
-var CROWDED = '動きの数がいっぱいなので、動かせません', BLOCKED = 'となりの動きに近いので、これ以上は動かせません', FIXED = '入る数字に直しました', NUMBER = '数字で入れてください';
+var CROWDED = '動きの数がいっぱいなので、動かせません', BLOCKED = 'となりの動きに近いので、これ以上は動かせません';
 // mark: 選んでいる丸の番号 (0 から)、view: line に出している所、drag: 指で動かしている間だけ。n がその丸
 var mark = 0, view, drag = null;
 var SHAPES = [['グー', 105, 105], ['チョキ', 0, 105], ['パー', 0, 0]];
 
-// 1 回の押し始めから、押し終わりまでのこと。fault: 打った数字を、直したか戻したときの文、was: 押し始めに鳴っていたもの (hearing と同じ。なければ null)
-var fault = '', was = null;
-['pointerdown', 'keydown'].forEach(function (type) {
-  document.addEventListener(type, function () { fault = ''; was = playing ? hearing : null; }, true);
-});
-// 読み上げを使う人の押し方には、押し始めがないことがある
-document.addEventListener('click', function () { fault = ''; was = null; });
-// copied: fault を、送るボタンの下にも出しているなら、その id
-var copied = '';
-// msgeasy に why を出す。'' なら消す。fault は、それが起きた押し方では消えない
-function tell(why) {
-  show(fault && why !== fault ? fault + (why && '。' + why) : why, 'bad', 'msgeasy');
-  if (copied && !fault) {
-    show('', '', copied);
-    copied = '';
-  }
-}
-// 前に押してから、まだ 0.4 秒たっていない。効かなかった押し方も数えるので、続けて押している間は、ずっと受けない
+// msgeasy に why を出す。'' なら消す
+function tell(why) { show(why, 'bad', 'msgeasy'); }
+// e は、押した出来事。前に押してから、まだ 0.4 秒たっていない。効かなかった押し方も数えるので、続けて押している間は、ずっと受けない
+// 画面が重いと、処理は遅れる。押した時刻どうしで比べる
 var last = {};
-function soon(what) {
-  var now = performance.now(), gap = now - last[what];
-  last[what] = now;
+function soon(what, e) {
+  var gap = e.timeStamp - last[what];
+  last[what] = e.timeStamp;
   return gap < 400;
-}
-// 送るボタン。fault があれば、その 1 回だけ止めて、id にも出す。続けて 2 回押した指が、読む前に通りすぎないようにもする
-function halted(id) {
-  if (copied === id && soon(id)) return true;
-  tell('');
-  if (!fault) return false;
-  say(fault, copied = id);
-  soon(id);
-  return true;
 }
 
 // 「左に」「右に」は、絵で見た向き
@@ -1442,16 +1433,16 @@ function drawPicked() {
 function pressed(box, list, same) {
   list.forEach(function (s, i) { el(box).children[i].setAttribute('aria-pressed', same(s)); });
 }
-// 選んでいる丸のことを、ボタンと数字に出す
+// 選んでいる丸のことを、ボタンに出す
 function showMark() {
   var dots = Maker.marks(steps), m = dots[mark];
   el('easy').className = m ? '' : 'none';
-  el('which').textContent = m ? (mark + 1) + ' 番の丸（全部で ' + dots.length + '）' : '動く所がありません。＋ を押して足してください。';
+  // 狭い所でも、言葉の途中で折れない
+  el('which').innerHTML = m ? '<span>' + (mark + 1) + ' 番の丸</span><span>（全部で ' + dots.length + '）</span>' : '動く所がありません。＋ を押して足してください。';
   if (!m) return;
   pressed('shapes', SHAPES, function (s) { return m.h === s[1] && m.k === s[2]; });
   pressed('tilts', tilts(), function (s) { return m.t === s[1]; });
   drawTilts(m.h, m.k);
-  showNumbers();
   el('minus').textContent = (mark + 1) + ' 番の動きを消す';
   el('prev').disabled = !mark;
   el('next').disabled = mark === dots.length - 1;
@@ -1459,9 +1450,11 @@ function showMark() {
 function drawEasy() {
   var dots = Maker.marks(steps);
   drag = null;
+  if (slide) slide.over = true;
   mark = Math.max(0, Math.min(mark, dots.length - 1));
   showMark();
   drawLine(dots.length ? dots[mark].at + Maker.LEAD - 1000 : 0);
+  showNumbers();
 }
 // 止まっているときの手。直している間は、選んだ丸の形
 function still() {
@@ -1486,8 +1479,8 @@ function edit(made, why) {
 el('prev').onclick = function () { pick(mark - 1); };
 el('next').onclick = function () { pick(mark + 1); };
 var resting;
-el('minus').onclick = function () {
-  if (soon('minus')) return;
+el('minus').onclick = function (e) {
+  if (soon('minus', e)) return;
   edit(Maker.dropMark(steps, mark), '最後の 1 つは消せません');
   // 選んだ丸が最後になると、すぐ上に「形をたもつ時間」が出る。続けて押した指が、それを変えないように
   el('hold').parentNode.style.pointerEvents = 'none';
@@ -1499,9 +1492,9 @@ SHAPES.forEach(function (s, i) { el('shapes').children[i].onclick = function () 
 tilts().forEach(function (s, i) { el('tilts').children[i].onclick = function () { shape({ t: tilts()[i][1] }); }; });
 
 // 「＋」を押すたびに、「＋」の場所が変わる。続けて押した指が、新しい「＋」に当たって 2 つ足さないように
-function add(n) {
-  if (soon('add')) return;
-  // 先に入れた数字や、離した丸のために、間がなくなった
+function add(n, e) {
+  if (soon('add', e)) return;
+  // 先に離した丸やつまみのために、間がなくなった
   if (!Maker.gaps(steps, sounds).some(function (g) { return g.n === n; })) return;
   var r = Maker.insertMark(steps, n, sounds);
   if (r) mark = r.n;
@@ -1509,14 +1502,16 @@ function add(n) {
 }
 el('line').onclick = function (e) {
   var g = e.target.closest('[data-gap]');
-  if (g) add(+g.getAttribute('data-gap'));
+  if (g) add(+g.getAttribute('data-gap'), e);
 };
 el('line').onkeydown = function (e) {
   if (e.key !== 'Enter' && e.key !== ' ') return;
   e.preventDefault();
-  if (!e.repeat) e.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  if (e.repeat) return;
+  settle();
+  add(+e.target.getAttribute('data-gap'), e);
 };
-// 数字の欄を離れると、波形を描き直す。押した「＋」が、押し終わる前になくならないように、欄にいるままにする
+// 押した「＋」は、作り直されてなくなる。キーボードの場所を、そこへ移さない
 el('line').onmousedown = function (e) { e.preventDefault(); };
 // 選んだ丸から遠い「＋」にも、手が届くように
 el('strip').onclick = function (e) {
@@ -1526,80 +1521,159 @@ el('strip').onclick = function (e) {
   drawLine(((e.clientX - box.left) / box.width * 330 - 8) / 314 * view.end - 1000);
 };
 
-// ---- 数字で直す ----
-// id、名前、説明、−／＋ の 1 回分、いちばん小さい数と大きい数 (ないものは、時間。中ではミリ秒、画面では秒)
-var NUMBERS = [['at', '動く時', '秒', 50], ['h', '人差し指', 'のばす 0〜105 まげる', 5, 0, 105], ['k', '薬指', 'のばす 0〜105 まげる', 5, 0, 105], ['t', '手のかたむき', '0 がまっすぐ', 5, -70, 40], ['hold', '形をたもつ時間', '秒', 100]];
-// 欄に出した文字。これと違えば、打ちかけ
-var texts = {};
-function seconds(a) { return a.length < 5; }
+// ---- つまみで直す ----
+// id、名前、左と右のはしの文、−／＋ の 1 回分、いちばん小さい数と大きい数 (ないものは、時間で、ミリ秒)
+var NUMBERS = [['h', '人差し指と中指', 'のばす', 'まげる', 5, 0, 105], ['k', '薬指と小指', 'のばす', 'まげる', 5, 0, 105], ['t', '手のかたむき', '左', '右', 5, -70, 40], ['at', '動く時', '早く', '遅く', 50], ['hold', '形をたもつ時間', '短く', '長く', 100]];
+// slide: つまみを動かしている間だけ。from は動かす前の動き、v はそのときのつまみの値、why は動かせないわけ、over は、ほかの所を押したので、もう終わらせた。to は、触れた所の値で、まだ入れていないもの (なければ null)
+// stood: つまみに今出ている値、finger: つまみを押している指
+var slide = null, stood = {}, finger = null;
+function isTime(a) { return a.length < 6; }
 el('numbers').innerHTML = NUMBERS.map(function (a, i) {
+  var lean = a[0] === 't';
   function button(by, sign, what) { return '<button data-i="' + i + '" data-by="' + by + '" aria-label="' + a[1] + 'を' + what + '">' + sign + '</button>'; }
-  texts[a[0]] = '';
-  // iPhone の数字だけのキーボードには、マイナスがない
-  return '<div class="val"><label for="' + a[0] + '">' + a[1] + '<small>' + a[2] + '</small></label>' + button(-1, '−', '減らす') +
-    '<input type="text" id="' + a[0] + '" autocomplete="off" enterkeyhint="done"' + (a[4] < 0 ? '' : ' inputmode="decimal"') + '>' + button(1, '＋', '増やす') + '</div>';
+  return '<div class="ang"><p><label for="' + a[0] + '">' + a[1] + '</label><b aria-hidden="true"></b></p>' + (lean ? button(-1, '&#9664;', '左へ') : button(-1, '－', '減らす')) +
+    '<input type="range" id="' + a[0] + '" data-i="' + i + '" step="' + (isTime(a) ? 10 : 1) + '">' + (lean ? button(1, '&#9654;', '右へ') : button(1, '＋', '増やす')) + '<span class="ends" aria-hidden="true"><span>' + a[2] + '</span><span>' + a[3] + '</span></span></div>';
 }).join('');
-// 選んでいる丸の、今の数
+// 選んでいる丸の、つまみの値。かたむきだけは、絵で見た右を ＋ にする
 function values(list) {
   var m = Maker.marks(list)[mark];
-  return { at: m.at + Maker.LEAD, h: m.h, k: m.k, t: m.t, hold: Maker.lastHold(list) };
+  return { h: m.h, k: m.k, t: TURN * m.t, at: m.at + Maker.LEAD, hold: Maker.lastHold(list) };
+}
+// 選んでいる丸の値を v にした動き。だめなら null
+function remake(from, a, v) {
+  var id = a[0], change = {};
+  change[id] = id === 't' ? TURN * v : v;
+  return id === 'at' ? Maker.moveMark(from, mark, v - Maker.LEAD) : id === 'hold' ? Maker.holdLast(from, v) : Maker.shapeMark(from, mark, change);
+}
+// 値を v にしようとしたときに、行ける所。動きの数がいっぱいで動かせなければ other
+function reach(a, v, other) {
+  var made = remake(steps, a, v);
+  return made ? values(made)[a[0]] : other;
+}
+// つまみの両はし。now: 今の値
+function range(a, now) {
+  var all = Maker.marks(steps), before = all[mark - 1], after = all[mark + 1], lo, hi;
+  if (!isTime(a)) return a[0] === 't' && TURN < 0 ? [-a[6], -a[5]] : [a[5], a[6]];
+  // はしまで動かしたつまみが、戻らないように、本当に行ける所までにする
+  if (a[0] === 'at') {
+    lo = reach(a, -1e6, before ? before.at + Maker.LEAD + 100 : Maker.LEAD);
+    hi = after ? reach(a, 1e6, after.at + Maker.LEAD - 100) : reach(a, view.end, view.end);
+  } else {
+    lo = reach(a, 0);
+    hi = reach(a, 3000);
+  }
+  return [Math.floor(Math.min(lo, now) / 10) * 10, Math.ceil(Math.max(hi, now) / 10) * 10];
 }
 function showNumbers() {
+  if (!Maker.marks(steps)[mark]) return;
   var now = values(steps);
   NUMBERS.forEach(function (a) {
-    var id = a[0], typing = el(id).value !== texts[id];
-    texts[id] = seconds(a) ? (now[id] / 1000).toFixed(2) : String(now[id]);
-    if (!typing) el(id).value = texts[id];
+    var f = el(a[0]), v = now[a[0]], box = f.parentNode, ends = range(a, v), text;
+    // 指の下で、はしを動かさない
+    if (!slide || slide.over) { f.min = ends[0]; f.max = ends[1]; }
+    // 10 ミリ秒の目に合わせると、はしにいるのに、1 つ手前に出ることがある
+    f.value = !isTime(a) ? v : v - f.min < 10 ? f.min : f.max - v < 10 ? f.max : v;
+    stood[a[0]] = +f.value;
+    text = isTime(a) ? (v / 1000).toFixed(2) + ' 秒' : a[0] !== 't' ? v + ' 度' : v ? (v > 0 ? '右へ ' : '左へ ') + Math.abs(v) + ' 度' : 'まっすぐ';
+    f.setAttribute('aria-valuetext', text);
+    box.querySelector('b').textContent = text;
+    // 親指が上になるのは、表の数で − の側
+    if (a[0] === 't') [2, 3].forEach(function (n, i) { box.lastChild.children[i].textContent = a[n] + ((i ? 1 : -1) * TURN < 0 ? '（親指が上）' : ''); });
   });
   // 場所は空けておく。最後の丸を選んだときに、下のボタンがずれないように
   el('hold').parentNode.style.visibility = mark < Maker.marks(steps).length - 1 ? 'hidden' : '';
 }
-// 選んでいる丸の数を v にする。typed: 打った数字。そのとおりにならなければ、わけを出して、返す
-function put(a, v, typed) {
-  var id = a[0], now = values(steps)[id], to = seconds(a) ? v : Math.max(a[4], Math.min(a[5], v)), change = {}, made, got, why = '';
-  change[id] = to;
-  made = id === 'at' ? Maker.moveMark(steps, mark, to - Maker.LEAD) : id === 'hold' ? Maker.holdLast(steps, to) : Maker.shapeMark(steps, mark, change);
-  got = made ? values(made)[id] : now;
-  if (!made) why = CROWDED;
-  else if (typed ? got !== v : got === now) {
-    var less = v < got, beside = Maker.marks(steps)[mark + (less ? -1 : 1)];
-    // 丸どうしは 0.1 秒より近づけられない
-    if (id === 'at' && beside && Math.abs(beside.at + Maker.LEAD - got) <= 100) why = BLOCKED;
-    else if (typed) why = FIXED;
-    else if (id === 'at') why = less ? 'これより早くは動かせません' : 'これより遅くは動かせません';
-    else why = less ? 'これより小さくはできません' : 'これより大きくはできません';
-  }
-  edit(got === now ? null : made, why);
-  if (why) tell(why);
-  return why;
+// 今の所から、less (小さいほう) へ動かせないわけ
+function blocked(a, less) {
+  var all = Maker.marks(steps), beside = all[mark + (less ? -1 : 1)];
+  if (a[0] === 't') return 'これ以上は、かたむけられません';
+  if (a[0] !== 'at') return less ? 'これより小さくはできません' : 'これより大きくはできません';
+  // 丸どうしは 0.1 秒より近づけられない
+  if (beside && Math.abs(beside.at - all[mark].at) <= 100) return BLOCKED;
+  return less ? 'これより早くは動かせません' : 'これより遅くは動かせません';
 }
-function bump(i, by) { put(NUMBERS[i], values(steps)[NUMBERS[i][0]] + by * NUMBERS[i][3]); }
-el('early').onclick = function () { bump(0, -1); };
-el('late').onclick = function () { bump(0, 1); };
+function bump(i, by) {
+  var a = NUMBERS[i], now = values(steps)[a[0]], ends = range(a, now), v = now + by * a[4];
+  var made = remake(steps, a, isTime(a) ? v : Math.max(ends[0], Math.min(ends[1], v)));
+  if (made && values(made)[a[0]] !== now) edit(made);
+  else edit(null, made ? blocked(a, by < 0) : CROWDED);
+}
+el('early').onclick = function () { bump(3, -1); };
+el('late').onclick = function () { bump(3, 1); };
 el('numbers').onclick = function (e) {
   var by = e.target.getAttribute('data-by');
   if (by) bump(e.target.getAttribute('data-i'), +by);
 };
-// 打ちかけの数字を、選んでいる丸に入れる。数字でなければ、元に戻して、そう出す
-function enter() {
-  NUMBERS.forEach(function (a) {
-    var f = el(a[0]), text = f.value.normalize('NFKC').replace(/[−‐–ー]/g, '-').trim();
-    if (f.value === texts[a[0]]) return;
-    f.value = texts[a[0]];
-    if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(text)) edit(null, fault = NUMBER);
-    else if (+text !== +f.value) fault = put(a, seconds(a) ? Math.round(text * 100) * 10 : Math.round(text), true);
-  });
+el('numbers').oninput = function (e) {
+  var id = e.target.id, v = +e.target.value;
+  if (slide && slide.id !== id) leave();
+  if (slide) slide.to = null;
+  // 指では、触れただけで、そこへ飛ぶ。縦になぞるところかもしれないので、横に動くか離すまで待つ
+  else slide = { id: id, from: steps, v: stood[id], why: '', over: false, to: finger && finger.touch ? v : null };
+  if (slide.to === null) put(v);
+  showNumbers();
+};
+// 動かしているつまみの値を v にする
+function put(v) {
+  var id = slide.id, a = NUMBERS[el(id).getAttribute('data-i')], made, at;
+  if (slide.over) return;
+  if (playing) stop();
+  // いつも動かす前の動きから作り直すので、少しずつずれていかない
+  made = v === slide.v ? slide.from : remake(slide.from, a, v);
+  slide.why = made ? '' : CROWDED;
+  if (made) steps = made;
+  at = values(steps).at;
+  if (at < view.t0 || at > view.t1) drawLine(at - 1000);
+  else drawPicked();
+  if (isTime(a)) el('signs').setAttribute('visibility', 'hidden');
+  still();
+  tell(slide.why);
 }
-el('numbers').onchange = enter;
-// 229: 変換を決める Enter
-el('numbers').onkeydown = function (e) { if (e.key === 'Enter' && e.keyCode !== 229) enter(); };
+// つまみを離したのと同じに終わらせる
+function land() {
+  var s = slide;
+  if (!s || s.over) return;
+  s.over = true;
+  if (s.to !== null) return;
+  if (JSON.stringify(steps) !== JSON.stringify(s.from)) edit(steps);
+  else stop();
+  tell(s.why);
+}
+function leave() {
+  if (slide && slide.to !== null) {
+    put(slide.to);
+    slide.to = null;
+  }
+  land();
+  slide = null;
+}
+el('numbers').onchange = leave;
+el('numbers').onpointerdown = function (e) { if (e.target.type === 'range') finger = { id: e.pointerId, touch: e.pointerType === 'touch' }; };
+// 値が元に戻ったときや、途中で途切れたときは、change が来ないことがある
+document.addEventListener('pointerup', function (e) {
+  if (!finger || e.pointerId !== finger.id) return;
+  leave();
+  finger = null;
+});
+document.addEventListener('pointercancel', function (e) {
+  if (!finger || e.pointerId !== finger.id) return;
+  if (slide && slide.to !== null) slide = null;
+  leave();
+  finger = null;
+});
 el('simple').onclick = el('exact').onclick = function () {
+  var top = this.getBoundingClientRect().top;
   tell('');
   tab(this.id);
+  // 固定した所の高さが変わっても、押した指の下に、このボタンがあるように
+  scrollBy(0, this.getBoundingClientRect().top - top);
 };
 function tab(id) {
   el('pictures').hidden = id !== 'simple';
-  el('numbers').hidden = id !== 'exact';
+  el('fine').hidden = id !== 'exact';
+  el('head').className = id === 'exact' ? 'head wide' : 'head';
+  // 下に置いたままだと、押すときに、大きな手の絵が隠れる
+  (id === 'exact' ? el('beside') : el('minus').parentNode).appendChild(el('see'));
   ['simple', 'exact'].forEach(function (i) { el(i).setAttribute('aria-pressed', i === id); });
 }
 tab('simple');
@@ -1668,15 +1742,18 @@ function release() {
 // 離した。途中で途切れたときも同じ
 el('line').onpointerup = el('line').onpointercancel = el('line').onlostpointercapture = function (e) { if (drag && e.pointerId === drag.id) release(); };
 
-// やりかけのこと (動かしている丸、打ちかけの数字) を、先に終わらせる
+// やりかけのこと (動かしている丸とつまみ) を、先に終わらせる
 function settle() {
   release();
-  enter();
+  land();
 }
-// どのボタンが効くより先に。欄を押したときは、まだ打つかもしれない。別の欄へ移ったのなら、change で入る
-document.addEventListener('click', function (e) { if (e.target.tagName === 'INPUT') release(); else settle(); }, true);
-document.addEventListener('input', function () {
+// どのボタンが効くより先に
+document.addEventListener('click', settle, true);
+document.addEventListener('input', function (e) {
+  var v = e.target.value;
   release();
+  // 丸を離すと、つまみは元の値に戻る
+  if (e.target.type === 'range') e.target.value = v;
   tell('');
 }, true);
 
@@ -1691,6 +1768,7 @@ function pose(ms) {
   }
   return now;
 }
+var SEE = '&#9654;&nbsp;声と<wbr>いっしょに<wbr>見る';
 var ctx = null, sources = [], turn = 0, playing = false, hearing = false;
 function stop() {
   turn++;
@@ -1699,12 +1777,12 @@ function stop() {
   sources = [];
   if (steps) {
     drawNow(null);
-    // 押している丸を、指の下から動かさない
-    if (drag) { drawPicked(); showMark(); } else drawEasy();
+    // 押している丸やつまみを、指の下から動かさない
+    if (drag || slide && !slide.over) { drawPicked(); showMark(); showNumbers(); } else drawEasy();
   }
   still();
   el('play').innerHTML = '&#9654; もう一度見る';
-  el('see').innerHTML = '&#9654; 声といっしょに見る';
+  el('see').innerHTML = SEE;
   el('hear').innerHTML = '&#9654; この声を聞く';
 }
 // 今どこかの線。null で消す。長い声では、線が見えるように、line に出す所を進める
@@ -1750,7 +1828,12 @@ function start(only) {
     requestAnimationFrame(frame);
   })();
 }
-// 打ちかけの数字を入れると、止まる。「止める」を押したのに、また鳴らさないように、押し始めの様子で決める
+// was: 押し始めに鳴っていたもの (hearing と同じ。なければ null)。「止める」を押している間に鳴り終わっても、また鳴らさない
+var was = null;
+document.addEventListener('pointerdown', function () { was = playing ? hearing : null; }, true);
+// 押し続けると、くり返し来る
+document.addEventListener('keydown', function (e) { if (!e.repeat) was = playing ? hearing : null; }, true);
+document.addEventListener('click', function () { was = null; });
 function press(only) { if ((playing ? hearing : was) === only) stop(); else start(only); }
 el('play').onclick = function () { press(false); };
 el('hear').onclick = function () { press(true); };
@@ -1769,7 +1852,7 @@ function packed(to, name, id) {
 }
 el('try').onclick = function () {
   stop();
-  if (halted('msgtry')) return;
+  tell('');
   if (wrong('msgtry')) return;
   var action = packed(140, 'try', 'msgtry');
   if (!action) return;
@@ -1822,7 +1905,8 @@ el('name').onchange = function () {
 el('rgb').onchange = function () { colored = true; };
 el('save').onclick = function () {
   var name = Maker.fitName(el('name').value.trim()), to = +el('num').value;
-  if (saving || halted('msgsave')) return;
+  if (saving) return;
+  tell('');
   if (converting) return say('声を取り出しています。終わってから、もう一度押してください', 'msgsave');
   if (wrong('msgsave')) return;
   if (!name) return say('名前を入れてください', 'msgsave');
