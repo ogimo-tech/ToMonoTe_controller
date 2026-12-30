@@ -58,13 +58,14 @@ td:last-child{text-align:right;word-break:break-word}
 @media(max-width:359px){.kinds{gap:4px}.kinds button{font-size:13px}.kinds small{font-size:11px}}
 @media(min-width:700px){body{max-width:640px;font-size:1.1em}}
 </style>
-<style>#msg{position:sticky;bottom:0;background:#f5f5f5;padding:6px;margin:0}#msg:empty{display:none}.card h2{display:flex;align-items:center;gap:8px;color:#333;font-size:1.1em}.card h2 b{flex:1;min-width:0;word-break:break-word}.card .btns{margin-top:0}</style>
+<style>#msg{position:sticky;bottom:0;background:#f5f5f5;padding:6px;margin:0}#msg:empty{display:none}.card h2{display:flex;align-items:center;gap:8px;color:#333;font-size:1.1em}.card h2 b{flex:1;min-width:0;word-break:break-word}.card .btns{margin-top:0}h2 img{flex-shrink:0;background:#eee}</style>
 </head><body>
 <h1>声と動き</h1>
 <div class="warn" id="broken" hidden><p>画面の一部を読み込めませんでした。このままでは保存できません。</p><div class="btns"><button onclick="location.reload()">もう一度読み込む</button></div></div>
 <p class="note">家族の声などを入れて、声に合わせて手を動かせます。</p>
 <p class="warn" id="norom" hidden>追加用の ROM が読めないので、今は、声を足す・直す・消すことができません。ほかの声と動きは、いつもどおり使えます。とものての電源を入れ直してください。</p>
 <div class="btns" id="new" hidden><a class="btn save" href="make.html">＋ 新しく作る</a></div>
+<div class="btns" id="pics" hidden><a class="btn" href="pics.html">絵を入れ替える</a></div>
 <div id="list"></div>
 <p class="note" id="left"></p>
 <div class="msg" id="msg">読み込み中...</div>
@@ -124,6 +125,9 @@ var NAMES = {
   51: "いらっしゃいませ"
 };
 </script><script>// どの画面でも使う部品
+// 絵を待つ間に置いたもの (「新しく作る」では、声も入っている)。戻す画面 (#pic) のほかでは、消す
+function forget() { try { sessionStorage.removeItem('tomonote-make'); } catch (e) {} }
+if (location.hash !== '#pic') forget();
 function el(id) { return document.getElementById(id); }
 
 function show(text, kind, id) {
@@ -143,7 +147,8 @@ function trusted(items) {
   return (Array.isArray(items) ? items : []).filter(function (c) {
     return c && /^\d{1,3}$/.test(String(c.id)) && +c.id >= 1 && +c.id <= 255;
   }).map(function (c) {
-    return { id: +c.id, name: String(c.name), rgb: /^[0-9a-f]{6}$/i.test(String(c.rgb)) ? String(c.rgb) : '888888', voice: !!c.voice };
+    return { id: +c.id, name: String(c.name), rgb: /^[0-9a-f]{6}$/i.test(String(c.rgb)) ? String(c.rgb) : '888888', voice: !!c.voice,
+      pic: Number.isInteger(c.pic) && c.pic > 0 && c.pic <= 0xFFFFFFFF ? c.pic : 0 };
   });
 }
 function loadCustom() {
@@ -155,11 +160,41 @@ function loadCustom() {
       all.ready = d.ready;
       all.left = d.left;
       all.room = d.room;
+      // 開いたときに絵を保存できたのなら、後で本体が保存できなくなっても、絵の欄は残す。わけは、送ったときに本体が答える。
+      // false は、絵の置き場だけを、今は読めないとき
+      all.pics = d.pics && (d.pics_ready || !!CUSTOM && CUSTOM.pics);
       return CUSTOM = all;
     });
   }
   return more(0);
 }
+// 絵を作る部品 (Picture)。CUSTOM.pics のない本体は、これを配らないので、いるときだけ読む
+function loadPicture() {
+  return Promise.resolve();
+}
+// 絵の中の、at 枚目 (0 がいちばん大きい) を、img に出すアドレス
+function jpgUrl(bytes, at) { return URL.createObjectURL(new Blob([Picture.unpack(bytes)[at].jpg], { type: 'image/jpeg' })); }
+// 本体は、一度に少しの頼みしか受けられないので、絵は 1 つずつ読む。urls: 読んだ絵。shownPics: 今の一覧の絵。round: 一覧を描き直したら、前の分をやめるため
+var urls = {}, shownPics = [], round = 0, picLine = Promise.resolve();
+function drawPics(list) {
+  var mine = ++round;
+  shownPics = list;
+  list.forEach(function (c) {
+    var key = c.id + ' ' + c.pic;
+    picLine = picLine.then(function () {
+      if (mine !== round || urls[key]) return;
+      return loadPicture().then(function () { return getBytes('/custom/picture?id=' + c.id); }).then(function (b) { urls[key] = jpgUrl(b, 2); });
+    }).then(function () {
+      if (mine !== round) return;
+      el('pic' + c.id).src = urls[key];
+      el('pic' + c.id).style.visibility = '';
+    })
+      // 場所は残す。押そうとしたボタンが、ずれないように
+      .catch(function () { if (mine === round) el('pic' + c.id).style.visibility = 'hidden'; });
+  });
+}
+// Bluetooth を同じ相手とつなぎ直した知らせ (web/make/shell.html)。切れて読めなかった絵を、読み直す
+addEventListener('tomonote-back', function () { drawPics(shownPics); });
 // 一覧が読めなくても、ほかは使えるように
 function tryCustom() { return loadCustom().catch(function () {}); }
 
@@ -225,12 +260,34 @@ function post(url, bytes, progress) {
     x.onerror = x.ontimeout = x.onabort = fail;
     x.onload = function () {
       var d;
-      try { d = JSON.parse(x.responseText); } catch (e) { return fail(e); }
-      d.code = x.status;
+      // null など、形の違う答えも、失敗にする
+      try {
+        d = JSON.parse(x.responseText);
+        d.code = x.status;
+      } catch (e) { return fail(e); }
       done(d);
     };
     x.send(bytes);
   });
+}
+
+var NET = 'Bluetooth が切れました。とものての近くで、上の「つなぎ直す」を押してから、もう一度押してください。作ったものは、残っています。';
+function say(e, id) { show(typeof e === 'string' ? e : NET, 'bad', id); }
+// 送っている途中の文。声が鳴り終わるまで待たされることがあるので、進まなければ、そう出す
+var slow = null;
+function showSending(text, id) {
+  clearTimeout(slow);
+  show(text, '', id);
+  slow = setTimeout(function () { show('送れるのを待っています。とものての近くにいてください', '', id); }, 5000);
+}
+
+// e は、押した出来事。前に押してから、まだ 0.4 秒たっていない。効かなかった押し方も数えるので、続けて押している間は、ずっと受けない
+// 画面が重いと、処理は遅れる。押した時刻どうしで比べる
+var last = {};
+function soon(what, e) {
+  var gap = e.timeStamp - last[what];
+  last[what] = e.timeStamp;
+  return gap < 400;
 }
 
 // 長く押したときだけ効くボタン。押している間は色が伸び (style.css の 2 秒)、途中で離すと何もしない
@@ -264,6 +321,79 @@ function holdButton(id, msg, act) {
   b.onkeyup = early;
 }
 
+// ---- 絵を決める公開ページとのやりとり ----
+// 使う画面が持つもの: keep() 今のものを置く (stash)、takeArt(絵) 届いた絵を使う、artFor(合言葉) その合言葉が指す番号 (番号のない画面は true。この画面になければ、なし)
+var DIRECT = '192.168.11.1';
+// 絵を決められないわけ
+var ART_OFF = '絵は、今は付けたり替えたりできません。とものての電源を入れ直してから、もう一度開いてください。';
+var ART_WAIT = '絵は、まだ届いていません。絵を選ぶ画面が残っていたら、もう一度「この絵にする」を押してください。なければ、ここで選び直してください。';
+// easels: 開いた絵の画面と、渡した名前と、合言葉と、絵を付ける番号と、もう届いたか (done)
+// lone: 絵の画面を開いている間に、読み直された (スマホは、裏の画面を消すことがある)。どの画面を開いたかは分からないが、届いた絵を受け取る
+var easels = [], lone = location.hash === '#pic';
+// 絵の画面を開いている間の印
+function awaitArt(on) {
+  if (!on) {
+    lone = false;
+    forget();
+  }
+  if (on || location.hash === '#pic') history.replaceState(history.state, '', location.pathname + location.search + (on ? '#pic' : ''));
+}
+// 読み直されても戻せるように置く。入らないときや、使えないブラウザーでは、置かない
+function stash(things) {
+  forget();
+  try { sessionStorage.setItem('tomonote-make', JSON.stringify(things)); } catch (e) {}
+}
+function stashed() { return JSON.parse(sessionStorage.getItem('tomonote-make')); }
+function toText(bytes) { return btoa(Array.from(bytes, function (b) { return String.fromCharCode(b); }).join('')); }
+function fromText(text) { return Uint8Array.from(atob(text), function (c) { return c.charCodeAt(0); }); }
+// 開いた後に変えた分も。スマホが裏の画面を消すときは、その前に、隠れた知らせだけが来る
+document.addEventListener('visibilitychange', function () { if (document.hidden && typeof keep === 'function') keep(); });
+// 公開ページを開いて、その窓を返す。page: その画面の名前、todo: そこですること
+function visit(address, page, todo, id) {
+  // 開く窓には、置いたもの (声) の写しが渡る。消してから開き、置き直す
+  forget();
+  var win = window.open(address);
+  keep();
+  if (win) show(todo + '。開かないときは、スマホがインターネットにつながっているか確かめてください。', '', id);
+  else say(page + 'を開けませんでした。ブラウザーの設定で、新しい画面が止められています。変えてから、もう一度押してください。', id);
+  return win;
+}
+// recorder: 録音の公開ページ。絵を決めるページは、その隣にある
+// key: どのアクションの絵かの合言葉 (半角の英数字と - で 32 文字まで)。絵といっしょに返ってくるので、読み直された後も、取り違えない
+function openArt(recorder, how, name, msg, key) {
+  // 名前と合言葉は # の後ろに。そこなら、公開サーバーに届かない
+  var win = visit(new URL('../picture/', recorder).href + '?from=' + encodeURIComponent(location.origin) + '&how=' + how + '#name=' + encodeURIComponent(name) + '&key=' + key, '絵を選ぶ画面', '絵を選ぶ画面で決めてください', msg);
+  if (!win) return;
+  easels.push({ win: win, name: name, key: key, number: artFor(key) });
+  awaitArt(true);
+  keep();
+}
+// この画面が開いて、絵がまだ届いていない窓の番号。閉じた窓からは、もう届かない
+function awaited() { return easels.filter(function (w) { return !w.done && !w.win.closed; }).map(function (w) { return w.number; }); }
+// 公開ページから、開いた窓から、読める絵が届いたときだけ、受け取ったと答えて takeArt に渡す。答えなければ、絵の画面に絵が残る
+// 合言葉があれば、窓に関係なく、それが指すものへ。なければ (前の絵を決めるページ)、窓で見分ける
+// stray: 受け取らないときに呼ぶもの。合言葉があったかどうかを渡す
+function hearArt(e, recorder, msg, stray) {
+  var home = new URL(recorder).origin, d = e.data;
+  if (e.origin !== home || !d || d.tomonote !== 'picture' || !(d.bytes instanceof ArrayBuffer)) return;
+  var keyed = d.key !== undefined, number = keyed && artFor(d.key);
+  var easel = easels.filter(function (w) { return w.win === e.source && (!keyed || w.key === d.key); })[0];
+  // 前に開いていた画面からの、ほかのアクションの絵を、受け取らないように
+  if (keyed ? !number : !easel && !lone) return stray(keyed);
+  if (!Picture.unpack(d.bytes)) return say('届いた絵を読めませんでした。もう一度選んでください。', msg);
+  e.source.postMessage({ tomonote: 'got' }, home);
+  if (easel) easel.done = true;
+  awaitArt(false);
+  // name: その帯の名前 (分からなければ null)
+  takeArt({ bytes: new Uint8Array(d.bytes), name: easel ? easel.name : null, number: number || easel && easel.number });
+}
+// 帯を name に作り直す
+function reband(bytes, name) {
+  return Picture.rename(bytes, name).catch(function (e) {
+    throw e.form ? 'このブラウザーでは、絵を作れません (JPG の形が違うため)。別のスマホか、パソコンで試してください。' : '絵を作れませんでした。もう一度押すか、絵を選び直してください。';
+  });
+}
+
 // 動かす → 終わるまで見る
 var watching = null;
 function go(mode) {
@@ -286,18 +416,186 @@ function go(mode) {
 fetch('/version').then(function (r) { return r.text(); }).then(function (v) {
   if (el('ver')) el('ver').textContent = v;
 }).catch(function () {});
+</script><script>// コントローラの液晶に出る絵 (名前の帯と、絵) を作る。公開ページ web/picture にも、同じものが入る
+var Picture = (function () {
+  var SIZES = [[240, 165], [160, 110], [120, 72]], HEAD = 32, MOST = 40 * 1024;
+  var FONT = "-apple-system,'Hiragino Sans',Meiryo,'Noto Sans JP',sans-serif";
+
+  // Maker.pack と同じ計算。公開ページには maker.js がない
+  function crc16(bytes, from) {
+    var crc = 0xFFFF;
+    for (var i = from; i < bytes.length; i++) {
+      crc ^= bytes[i] << 8;
+      for (var b = 0; b < 8; b++) crc = ((crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1)) & 0xFFFF;
+    }
+    return crc;
+  }
+
+  // JPG に書いてある大きさが、s と同じか。本体の部品 (tjpgd) が読める、ふつうの形 (SOF0) だけを通す
+  function fits(j, s) {
+    for (var at = 2; j[0] === 0xFF && j[1] === 0xD8 && at + 9 < j.length && j[at] === 0xFF; at += 2 + (j[at + 2] << 8 | j[at + 3])) {
+      var kind = j[at + 1];
+      if (kind === 0xC0) return (j[at + 5] << 8 | j[at + 6]) === s[1] && (j[at + 7] << 8 | j[at + 8]) === s[0];
+      if (kind === 0xDA) return false;
+    }
+    return false;
+  }
+
+  // form: そのブラウザーの作る JPG が、使えない形。もう一度押しても直らない
+  function misfit() { return Object.assign(new Error('絵の形が正しくありません。'), { form: true }); }
+
+  // 'TPIC'、版、枚数、検査の値 (8 バイト目から後ろの crc16)、1 枚ごとに 幅・高さ・場所・長さ (16 ビットずつ)、続けて JPG
+  function pack(jpgs) {
+    var at = HEAD;
+    if (!jpgs || jpgs.length !== SIZES.length) throw new Error('絵は 3 枚です。');
+    var size = jpgs.reduce(function (sum, j, i) {
+      if (!fits(j, SIZES[i])) throw misfit();
+      return sum + j.length;
+    }, HEAD);
+    if (size > MOST) throw new Error('絵が大きすぎます。');
+    var out = new Uint8Array(size), d = new DataView(out.buffer);
+    [84, 80, 73, 67, 1, SIZES.length].forEach(function (v, i) { out[i] = v; });
+    jpgs.forEach(function (j, i) {
+      SIZES[i].concat(at, j.length).forEach(function (v, k) { d.setUint16(8 + i * 8 + k * 2, v, true); });
+      out.set(j, at);
+      at += j.length;
+    });
+    d.setUint16(6, crc16(out, 8), true);
+    return out;
+  }
+
+  function unpack(bytes) {
+    // 別の窓 (web/make の外側) で作られたものは、instanceof では見分けられない
+    var whole = Object.prototype.toString.call(bytes) === '[object ArrayBuffer]', at = HEAD;
+    if (!whole && !ArrayBuffer.isView(bytes)) return null;
+    var b = whole ? new Uint8Array(bytes) : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (b.length < HEAD || b.length > MOST) return null;
+    var d = new DataView(b.buffer, b.byteOffset, b.length);
+    if (d.getUint32(0) !== 0x54504943 || b[4] !== 1 || b[5] !== SIZES.length || d.getUint16(6, true) !== crc16(b, 8)) return null;
+    var list = SIZES.map(function (s, i) {
+      var v = [0, 2, 4, 6].map(function (k) { return d.getUint16(8 + i * 8 + k, true); }), from = at;
+      at += v[3];
+      return v[0] === s[0] && v[1] === s[1] && v[2] === from && at <= b.length && fits(b.subarray(from, at), s)
+        ? { w: v[0], h: v[1], jpg: b.slice(from, at) } : null;
+    });
+    return at === b.length && list.every(Boolean) ? list : null;
+  }
+
+  // 枠と帯を除いた、絵の入る所
+  function artBox(w, h) {
+    var f = Math.round(w * 0.02), top = f + Math.round(h * 0.23);
+    return { x: f, y: top, w: w - 2 * f, h: h - top - f };
+  }
+
+  // 大きさは、canvas の幅と高さのとおり。art がなければ、絵の所は白
+  function draw(canvas, art, name) {
+    var c = canvas.getContext('2d'), w = canvas.width, h = canvas.height, b = artBox(w, h);
+    var band = b.y - b.x - Math.round(w * 0.017), room = b.w * 0.92, big = band * 0.86, size = big, text = Array.from(String(name || '').trim());
+    function font(px) { c.font = 'bold ' + px + 'px ' + FONT; }
+    function wide() { return c.measureText(text.join('')).width; }
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#00B0F0';
+    c.fillRect(b.x, b.x, b.w, band);
+    c.fillStyle = '#fff';
+    c.fillRect(b.x, b.y, b.w, b.h);
+    if (art) {
+      var aw = art.naturalWidth || art.width, ah = art.naturalHeight || art.height, s = Math.min(b.w / aw, b.h / ah), dw = aw * s, dh = ah * s;
+      // 枠の形は、大きさごとに少し違う。わずかな差なら、すき間を残さず広げる。はっきり違うときは、切らずに、両わきを白くする
+      if (dw > b.w * 0.97) dw = b.w;
+      if (dh > b.h * 0.97) dh = b.h;
+      c.imageSmoothingEnabled = true;
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(art, b.x + (b.w - dw) / 2, b.y + (b.h - dh) / 2, dw, dh);
+    }
+    if (!text.length) return;
+    font(big);
+    if (wide() > room) size = big * room / wide();
+    // これより小さいと、どの液晶でも読めない。後ろを省く
+    if (size < big / 4) {
+      font(size = big / 4);
+      text.push('…');
+      while (text.length > 1 && wide() > room) text.splice(-2, 1);
+    }
+    font(size);
+    c.fillStyle = '#000';
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    // 「middle」の高さは、字の形とブラウザーで違う。漢字の真ん中を、帯の真ん中に合わせる
+    var m = c.measureText('国');
+    c.fillText(text.join(''), w / 2, b.x + band / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  }
+
+  // toBlob は、手の空くのを待って 1 秒以上かかることがある。toDataURL は、その場で終わる
+  function jpgOf(canvas, quality) {
+    var url = canvas.toDataURL('image/jpeg', quality), head = 'data:image/jpeg;base64,';
+    // 「data:,」は、メモリーが足りないときなど。形のせいではない
+    if (url.indexOf(head)) throw url.indexOf('data:image/') ? new Error('絵を作れませんでした。') : misfit();
+    var text = atob(url.slice(head.length)), out = new Uint8Array(text.length);
+    for (var i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
+    return out;
+  }
+
+  // 3 枚を作って、1 つに入れる
+  function make(art, name) {
+    var all = SIZES.map(function (s) {
+      var canvas = document.createElement('canvas');
+      canvas.width = s[0];
+      canvas.height = s[1];
+      draw(canvas, art, name);
+      return canvas;
+    });
+    // 失敗も、約束 (Promise) の形で返す
+    return new Promise(function (done) {
+      for (var percent = 85, jpgs, size; ; percent -= 10) {
+        jpgs = all.map(function (canvas) { return jpgOf(canvas, percent / 100); });
+        size = jpgs.reduce(function (sum, j) { return sum + j.length; }, HEAD);
+        if (size <= MOST || percent <= 45) return done(pack(jpgs));
+      }
+    });
+  }
+
+  function load(blob) {
+    return new Promise(function (done, fail) {
+      var image = new Image(), url = URL.createObjectURL(blob);
+      function end() { URL.revokeObjectURL(url); }
+      image.onload = function () { end(); if (image.naturalWidth) done(image); else fail(new Error('絵を開けませんでした。')); };
+      image.onerror = function () { end(); fail(new Error('絵を開けませんでした。')); };
+      image.src = url;
+    });
+  }
+
+  // いちばん大きい絵から、帯の下だけを取り出して、新しい名前で作り直す
+  function rename(bytes, name) {
+    var list = unpack(bytes);
+    if (!list) return Promise.reject(new Error('絵の形が正しくありません。'));
+    return load(new Blob([list[0].jpg], { type: 'image/jpeg' })).then(function (image) {
+      var b = artBox(list[0].w, list[0].h), art = document.createElement('canvas');
+      art.width = b.w;
+      art.height = b.h;
+      art.getContext('2d').drawImage(image, -b.x, -b.y);
+      return make(art, name);
+    });
+  }
+
+  return { SIZES: SIZES, artBox: artBox, draw: draw, make: make, load: load, pack: pack, unpack: unpack, rename: rename };
+})();
+
+if (typeof module !== 'undefined') module.exports = Picture;
 </script>
 <script>
 function draw(list) {
+  el('pics').hidden = list.pics === undefined;
   el('norom').hidden = list.ready;
   el('new').hidden = !list.ready || !list.left;
   el('left').textContent = !list.ready ? '' : (list.left ? 'あと ' + list.left + ' 個 作れます。' : 'いっぱいです。新しく作るときは、使わないものを消してください。') +
     (list.length ? '作ったものは、操作パネルやスイッチの番号から選べます。' : '');
   el('list').innerHTML = list.map(function (c) {
-    return '<div class="card"><h2><span class="dot" style="background:#' + c.rgb + '"></span><b>' + html(c.name) + '</b>' + c.id + ' 番</h2>' +
+    return '<div class="card"><h2>' + (list.pics && c.pic ? '<img id="pic' + c.id + '" width="100" height="60" alt="">' : '') + '<span class="dot" style="background:#' + c.rgb + '"></span><b>' + html(c.name) + '</b>' + c.id + ' 番</h2>' +
       '<div class="btns"><button onclick="go(' + c.id + ')">動かす</button>' + (list.ready ? '<a class="btn back" href="make.html?id=' + c.id + '">直す</a>' +
       '<button class="danger" id="del' + c.id + '">消す<br>(2 秒長押し)</button>' : '') + '</div></div>';
   }).join('') || (list.ready ? '<p>まだありません。「新しく作る」を押して、声を入れてください。</p>' : '');
+  if (list.pics) drawPics(list.filter(function (c) { return c.pic; }));
   if (list.ready) list.forEach(function (c) { holdButton('del' + c.id, 'msg', function () { remove(c); }); });
 }
 function remove(c) {

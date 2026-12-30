@@ -272,6 +272,8 @@ function holderOf(text, win) {
 function cleanName(text) {
   return Array.from(String(text || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').trim()).slice(0, 80).join('');
 }
+// 開いた画面が付けた、どのアクションの絵かの合言葉。形の違うものは、ないのと同じ
+function cleanKey(text) { return typeof text === 'string' && /^[A-Za-z0-9-]{1,32}$/.test(text) ? text : ''; }
 // ひらがな・カタカナ・全角・大文字の違いをなくす
 function plain(text) {
   return text.normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0x60); }).replace(/[\s・!?。、]/g, '');
@@ -301,8 +303,9 @@ function promptOf(what) {
 <script>
 var ART = 'art-1/';
 var query = new URLSearchParams(location.search), from = homeOrigin(query.get('from')), how = query.get('how');
-// 名前は # の後ろで受け取る。# から後ろは、サーバーに送られない。読んだら消し、読み直したときのために、履歴の印に残す
-var label = cleanName(location.hash ? new URLSearchParams(location.hash.slice(1)).get('name') : history.state && history.state.name);
+// 名前と合言葉は # の後ろで受け取る。# から後ろは、サーバーに送られない。読んだら消し、読み直したときのために、履歴の印に残す
+var opening = location.hash ? Object.fromEntries(new URLSearchParams(location.hash.slice(1))) : history.state || {};
+var label = cleanName(opening.name), key = cleanKey(opening.key);
 var holder = holderOf(query.get('from'), window), framed = window.parent !== window;
 if (holder) from = location.origin;
 var BOX = Picture.artBox(240, 165), SHAPE = BOX.w / BOX.h;
@@ -342,7 +345,7 @@ function view(to) {
 }
 // 端末の「戻る」で、ページから出ずに、1 つ前の画面へ。枠の中では、端末の「戻る」は、外のページのもの
 function visit(to) {
-  if (framed) trail.push(to); else history.pushState({ view: to, name: label }, '');
+  if (framed) trail.push(to); else history.pushState({ view: to, name: label, key: key }, '');
   view(to);
 }
 function back() {
@@ -628,7 +631,9 @@ function post(j) {
   clearTimeout(j.timer);
   j.timer = setTimeout(function () { fail(LOST); }, 10000);
   j.sent = true;
-  j.win.postMessage({ tomonote: 'picture', bytes: j.bytes }, j.to);
+  var note = { tomonote: 'picture', bytes: j.bytes };
+  if (key) note.key = key;
+  j.win.postMessage(note, j.to);
 }
 function drop() {
   if (job) clearTimeout(job.timer);
@@ -686,7 +691,7 @@ el('name').oninput = function () { label = cleanName(this.value); };
 el('whose').textContent = !from ? '' : label ? '「' + label + '」の絵を、どう決めますか？' : 'どう決めますか？ 名前は、前の画面で入れると、絵の上に入ります。';
 el('try').hidden = !!from;
 el('name').value = label;
-history.replaceState({ view: 'start', name: label }, '', location.pathname + location.search);
+history.replaceState({ view: 'start', name: label, key: key }, '', location.pathname + location.search);
 view('start');
 // 前の画面で決め方まで選んであるとき (?how=art・photo・ai)
 if (['art', 'photo', 'ai'].indexOf(how) >= 0) visit(how);

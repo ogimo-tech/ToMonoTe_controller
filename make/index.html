@@ -675,7 +675,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Link;
 <script>
 (function () {
 'use strict';
-var RECORDER = new URL('../voice/', location.href).href;
+var RECORDER = new URL('../voice/', location.href).href, PICTURE = new URL('../picture/', location.href).href;
 var CALM = 500;    // 画面が替わった直後は押しても効かない。続けて 2 回押した指が、同じ所に出た次のボタンに当たらないように
 var LONG = 1000;   // これより長い頼みの間は、帯に進み具合を出す
 var NEAR = 'とものての近くで「つなぎ直す」を押してください';
@@ -683,7 +683,7 @@ var FAR = 'つながらないときは、とものての電源を確かめて、
 var OLD = 'このとものては、Bluetooth で声を入れられません。';
 
 // state: none (選ぶ前)、opening、on、lost (切れた)、again (つなぎ直している)
-// link: 今のつながり、page: 枠に出ている画面、maker: 声を作る画面を開いた窓、over: 重ねた、声を作る画面 (録音か、文字から作る)
+// link: 今のつながり、page: 枠に出ている画面、maker: 重ねた画面を開いた窓、over: 重ねた画面 (録音・文字から声を作る・絵を決める)
 // trying: つないでいる途中の相手、running: 中の画面の、まだ終わらない頼み、act: 聞き返して「はい」のときにすること
 var running = [], act = null, trying = null;
 var state = 'none', changed = 0, device = null, link = null, frame = null, page = null, maker = null, over = null, picking = false, resting = null;
@@ -729,18 +729,19 @@ function show(next, how, far) {
 }
 
 // ---- 聞き返す ----
-// 重ねた画面に、まだ使っていない声がある
+// 重ねた画面に、まだ使っていないものがあれば 'voice' (声) か 'picture' (絵)。なければ ''
 function unused() {
-  try { return !!over && over.contentWindow.unused(); } catch (e) { return false; }
+  try { return over && over.contentWindow.unused() ? over.makes : ''; } catch (e) { return ''; }
 }
-// なくなると困るもの: 'saving' (保存の途中)、'voice' (保存していない声)、'motion' (保存していない動き)、'' (ない)
+// なくなると困るもの: 'saving' (保存の途中)、'voice'・'motion'・'picture' (保存していない声・動き・絵)、'' (ない)
 function risk() {
   var why = '';
-  // 声を作らない画面には、risk がない。画面を取りに行けなかったときは、触れない
+  // 一覧には、risk がない。画面を取りに行けなかったときは、触れない
   try { why = frame.contentWindow.risk(); } catch (e) {}
-  return why !== 'saving' && unused() ? 'voice' : why;
+  return why !== 'saving' && unused() || why;
 }
-function unsaved(why) { return why === 'motion' ? 'まだ保存していない動きがあります。' : 'まだ保存していない声があります。'; }
+var WHAT = { voice: '声', motion: '動き', picture: '絵' };
+function unsaved(why) { return 'まだ保存していない' + WHAT[why] + 'があります。'; }
 function ask(text, no, yes, then) {
   act = then;
   el('ask').textContent = text;
@@ -847,8 +848,10 @@ function reopen() {
   show('again');
   return open(device).then(function () {
     show('on');
-    // 開けなかった画面には、残すものがない。読み直す
-    if (page && page.stuck) frame.contentWindow.location.reload();
+    if (!page) return;
+    // 開けなかった画面には、残すものがない。読み直す。ほかの画面には、つなぎ直したと知らせる
+    if (page.stuck) frame.contentWindow.location.reload();
+    else frame.contentWindow.dispatchEvent(new Event('tomonote-back'));
   }, function () { show('lost', 'つながりませんでした。' + NEAR, true); });
 }
 el('again').onclick = function () { if (state === 'lost' && !picking && !calm()) reopen(); };
@@ -969,9 +972,10 @@ function enter(win) {
   win.fetch = Link.fetchFor(way);
   win.XMLHttpRequest = Link.xhrFor(way);
   win.open = function (url) {
-    if (String(url).split('?')[0] !== RECORDER) return open.apply(win, arguments);
+    if ([RECORDER, PICTURE].indexOf(String(url).split('?')[0]) < 0) return open.apply(win, arguments);
     cover(url, win);
-    return win;
+    // 絵は、この窓から届いたものかを、開いた画面が確かめる
+    return over.contentWindow;
   };
   // 開けなかった画面が、直し方の文を出すときに通る
   win.stuck = function (text) {
@@ -1000,17 +1004,18 @@ function enter(win) {
   answered();
 }
 
-// ---- 録音・文字から声を作る ----
+// ---- 録音・文字から声を作る・絵を決める ----
 function cover(url, win) {
-  var text = new URL(url).searchParams.get('mode') === 'text';
+  var picture = String(url).indexOf(PICTURE) === 0, text = new URL(url).searchParams.get('mode') === 'text';
   if (over) return;
   // 「戻る」の問いを残すと、重ねた画面の下で、渡す先の画面がなくなる
   answered();
   maker = win;
   over = document.createElement('iframe');
   // 文字から作る声は、マイクを使わない。中で押したら、すぐに鳴らす
-  over.allow = text ? 'autoplay' : 'microphone';
-  over.title = text ? '文字から声を作る' : '録音';
+  over.allow = picture ? '' : text ? 'autoplay' : 'microphone';
+  over.title = picture ? 'コントローラに出る絵' : text ? '文字から声を作る' : '録音';
+  over.makes = picture ? 'picture' : 'voice';
   over.src = url;
   el('over').setAttribute('aria-label', over.title);
   el('over').hidden = false;
@@ -1033,7 +1038,8 @@ function closeOver() {
   if (history.state && history.state.over) history.back();
 }
 function shut() {
-  if (unused()) ask('声を、まだ使っていません。閉じると、消えます。', '閉じない', '閉じる', closeOver);
+  var what = unused();
+  if (what) ask(WHAT[what] + 'を、まだ使っていません。閉じると、消えます。', '閉じない', '閉じる', closeOver);
   else closeOver();
 }
 el('shut').onclick = function () { if (!calm()) shut(); };
