@@ -59,6 +59,8 @@ td:last-child{text-align:right;word-break:break-word}
 @media(min-width:700px){body{max-width:640px;font-size:1.1em}}
 </style>
 <style>
+/* 下に留めた知らせの後ろに、Tab で選んだ所が隠れないように */
+html{scroll-padding-bottom:120px}
 /* 決める所が開いたり閉じたりしたときの位置は、pick が合わせる */
 #all{border:0;margin:0;padding:0;min-width:0;overflow-anchor:none}
 #left{position:sticky;top:0;z-index:1;margin:0;padding:8px 0;background:#f5f5f5;font-weight:bold}
@@ -67,7 +69,7 @@ td:last-child{text-align:right;word-break:break-word}
 .act{display:flex;align-items:center;gap:8px;min-height:60px;border-bottom:1px solid #ddd}
 .act>span{width:1.6em;text-align:right;color:#555}
 .act b,.card h2 b{flex:1;min-width:0;word-break:break-word}
-.act button,#edit,.card{scroll-margin:100px 0}
+.act button,#edit,.card{scroll-margin:100px 0 0}
 .act button{flex-shrink:0;padding:10px}
 .card h2{display:flex;align-items:center;gap:8px;color:#333;font-size:1.1em}
 .card h2 img{flex-shrink:0;background:#eee}
@@ -419,23 +421,28 @@ function reband(bytes, name) {
   });
 }
 
-// 動かす → 終わるまで見る
-var watching = null;
+// 動かす → 終わるまで見る。前の答えが来てから、次を聞く。答えの遅いときに、聞く頼みがたまると、次に押した頼みが待たされる
+// watching: 何回目に押した分を見ているか。前に押した分の、遅れて来た答えは使わない
+var watching = 0;
 function go(mode) {
-  if (watching) clearInterval(watching);
-  watching = null;
-  fetch('/action?mode=' + mode).then(function (r) { return r.json(); }).then(function (d) {
-    if (!d.ok) return show('この番号は使えません', 'bad');
-    show('「' + nameOf(d.mode) + '」 実行中...');
-    watching = setInterval(function () {
+  var mine = ++watching, text;
+  function look() {
+    setTimeout(function () {
+      if (mine !== watching) return;
       getJson('/status').then(function (s) {
-        if (s.mode !== 0) return;
-        clearInterval(watching);
-        watching = null;
-        show('完了');
-      }).catch(function () { clearInterval(watching); watching = null; });
+        if (mine !== watching) return;
+        if (s.mode !== 0) return look();
+        // ほかの知らせ (保存しました など) が出ていれば、消さない
+        if (el('msg').textContent === text) show('完了');
+      }).catch(function () {});
     }, 300);
-  }).catch(function () { show('エラー', 'bad'); });
+  }
+  fetch('/action?mode=' + mode).then(function (r) { return r.json(); }).then(function (d) {
+    if (mine !== watching) return;
+    if (!d.ok) return show('この番号は使えません', 'bad');
+    show(text = '「' + nameOf(d.mode) + '」 実行中...');
+    look();
+  }).catch(function () { if (mine === watching) show('エラー', 'bad'); });
 }
 
 fetch('/version').then(function (r) { return r.text(); }).then(function (v) {
@@ -839,7 +846,7 @@ function change(n, bytes) {
     draw();
     if (bytes) el('act' + n).scrollIntoView({ block: 'center' });
     if (el('swap' + n)) el('swap' + n).focus({ preventScroll: true });
-    show(bytes ? '「' + NAMES[n] + '」の絵を保存しました。コントローラに送る機能は、準備中です' : '「' + NAMES[n] + '」を、元の絵に戻しました', 'good');
+    show('「' + NAMES[n] + '」' + (bytes ? 'の絵を保存しました' : 'を、元の絵に戻しました') + '。とものて本体の「コントローラ」の画面で「保存」を押すと、液晶に出ます', 'good');
   }).catch(function (e) {
     end();
     el(bytes ? 'save' : 'undo' + n).focus({ preventScroll: true });

@@ -467,23 +467,28 @@ function reband(bytes, name) {
   });
 }
 
-// 動かす → 終わるまで見る
-var watching = null;
+// 動かす → 終わるまで見る。前の答えが来てから、次を聞く。答えの遅いときに、聞く頼みがたまると、次に押した頼みが待たされる
+// watching: 何回目に押した分を見ているか。前に押した分の、遅れて来た答えは使わない
+var watching = 0;
 function go(mode) {
-  if (watching) clearInterval(watching);
-  watching = null;
-  fetch('/action?mode=' + mode).then(function (r) { return r.json(); }).then(function (d) {
-    if (!d.ok) return show('この番号は使えません', 'bad');
-    show('「' + nameOf(d.mode) + '」 実行中...');
-    watching = setInterval(function () {
+  var mine = ++watching, text;
+  function look() {
+    setTimeout(function () {
+      if (mine !== watching) return;
       getJson('/status').then(function (s) {
-        if (s.mode !== 0) return;
-        clearInterval(watching);
-        watching = null;
-        show('完了');
-      }).catch(function () { clearInterval(watching); watching = null; });
+        if (mine !== watching) return;
+        if (s.mode !== 0) return look();
+        // ほかの知らせ (保存しました など) が出ていれば、消さない
+        if (el('msg').textContent === text) show('完了');
+      }).catch(function () {});
     }, 300);
-  }).catch(function () { show('エラー', 'bad'); });
+  }
+  fetch('/action?mode=' + mode).then(function (r) { return r.json(); }).then(function (d) {
+    if (mine !== watching) return;
+    if (!d.ok) return show('この番号は使えません', 'bad');
+    show(text = '「' + nameOf(d.mode) + '」 実行中...');
+    look();
+  }).catch(function () { if (mine === watching) show('エラー', 'bad'); });
 }
 
 fetch('/version').then(function (r) { return r.text(); }).then(function (v) {
