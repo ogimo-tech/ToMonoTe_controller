@@ -154,7 +154,7 @@ input[type=color]{width:100%;height:44px;padding:4px;border:1px solid #aaa;borde
 <div class="btn file">声のファイルを選ぶ<input type="file" id="file" accept="audio/*,video/*" aria-label="声のファイルを選ぶ"></div>
 <p class="note"><b id="limit">10 秒まで。</b>動画の声も使えます。</p></div>
 <div class="msg" role="status" id="msgfile"></div>
-<button id="hear" hidden>&#9654; この声を聞く</button><button class="back" id="other" hidden>別の声にする</button></div>
+<button id="hear" hidden>&#9654; この声を聞く</button><button class="back" id="other" hidden>別の声にする</button><button class="back" id="wav" hidden>この声を保存する（WAV）</button></div>
 <div class="card" id="step2" hidden><h2>2. 動きを選ぶ</h2>
 <svg id="hand" viewBox="-72 8 344 248" role="img" aria-label="手の動きの絵"></svg>
 <svg id="wave" viewBox="0 0 330 92" role="img" aria-label="声の大きさと、手が動く所の絵"></svg>
@@ -1374,7 +1374,7 @@ function chosen(ok) {
   var at = document.activeElement;
   el('choose').hidden = ok;
   el('other').hidden = !ok;
-  el('hear').hidden = !pcm;
+  el('hear').hidden = el('wav').hidden = !pcm;
   // 隠れた所に、キーボードの場所を残さない
   if (at && !at.offsetWidth) el(ok ? 'hear' : el('rec').hidden ? 'file' : 'rec').focus();
 }
@@ -2263,6 +2263,22 @@ document.addEventListener('click', function () { was = null; });
 function press(only) { if ((playing ? hearing : was) === only) stop(); else start(only); }
 el('play').onclick = function () { press(false); };
 el('hear').onclick = function () { press(true); };
+// 本体の形 (ADPCM) のままでは、スマホで聞けない
+el('wav').onclick = function () {
+  var n = pcm.length * 2, d = new DataView(new ArrayBuffer(44 + n)), a = document.createElement('a');
+  [0x52494646, 0, 0x57415645, 0x666d7420, 0, 0, 0, 0, 0, 0x64617461].forEach(function (v, i) { d.setUint32(i * 4, v); });
+  [[4, 36 + n], [16, 16], [20, 0x10001], [24, 24000], [28, 48000], [32, 0x100002], [40, n]].forEach(function (v) { d.setUint32(v[0], v[1], true); });
+  for (var i = 0; i < pcm.length; i++) d.setInt16(44 + i * 2, pcm[i], true);
+  a.href = URL.createObjectURL(new Blob([d], { type: 'audio/wav' }));
+  a.download = (nameNow().replace(/[\\/:*?"<>|]/g, '_') || 'とものての声') + '.wav';
+  a.hidden = true;
+  // 公開ページの外側が、画面を離れるリンクと間違えて聞かないように
+  a.onclick = function (e) { e.stopPropagation(); };
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+};
 el('see').onclick = function () {
   tell('');
   press(false);
