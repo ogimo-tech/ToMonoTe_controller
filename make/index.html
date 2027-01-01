@@ -55,6 +55,11 @@ td:last-child{text-align:right;word-break:break-word}
 .kinds small{margin-top:2px;text-wrap:balance;word-break:auto-phrase;color:#555;font-size:12px;font-weight:normal}
 .kinds [data-kind^=beat] small{word-break:keep-all}
 .kinds button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
+/* move.html の分。あちらは 1 区画いっぱい */
+.move fieldset{border:0;margin:0;padding:0;min-width:0}
+.move #text,.move #msg{white-space:pre-line;overflow-wrap:anywhere}
+.move #msg{position:sticky;bottom:0;background:#f5f5f5;padding:6px;margin:0}
+.move #msg:empty{display:none}
 .ver{text-align:center;color:#757575;font-size:.75em;margin-top:24px}
 @media(max-width:359px){.kinds{gap:4px}.kinds button{font-size:13px}.kinds small{font-size:11px}}
 @media(min-width:700px){body{max-width:640px;font-size:1.1em}}
@@ -78,6 +83,7 @@ body.on{height:100vh;height:100dvh;overflow:hidden}
 .full{display:block;width:100%}
 .big1{min-height:80px;font-size:1.25em;font-weight:bold}
 .or{text-align:center;color:#666}
+#held p{margin:10px 0 0;overflow-wrap:anywhere}
 .go{display:flex;align-items:center;min-height:44px;color:#1a4a8a}
 #address{margin-top:10px}
 #room{position:relative;flex:1;min-height:0}
@@ -95,8 +101,11 @@ body.on{height:100vh;height:100dvh;overflow:hidden}
 <div class="btns"><button id="stay"></button><button class="danger" id="leave"></button></div></div>
 <div class="sure" id="far" hidden><div role="status" id="help"></div>
 <div class="btns"><button class="back" id="other">ほかのとものてを選ぶ</button></div></div>
+<div class="sure" id="big" role="status" hidden></div>
 <main class="in" id="start"><h1>とものて 声と動き</h1>
-<div id="choose" hidden><p>とものての電源を入れて、近くで押してください。</p>
+<div id="choose" hidden><div class="card" id="held" hidden><p><b id="what"></b></p><p id="upto"></p>
+<div class="btns"><button class="back" id="letgo">やめる</button></div></div>
+<p>とものての電源を入れて、近くで押してください。</p>
 <button class="full big1" id="pick">とものてを選ぶ</button>
 <div class="msg" role="status" id="msg"></div>
 <p class="note">一覧に出ないときは、とものての電源を確かめて、ほかのスマホやコントローラの Bluetooth を切ってください。</p>
@@ -680,12 +689,16 @@ var CALM = 500;    // 画面が替わった直後は押しても効かない。�
 var LONG = 1000;   // これより長い頼みの間は、帯に進み具合を出す
 var NEAR = 'とものての近くで「つなぎ直す」を押してください';
 var FAR = 'つながらないときは、とものての電源を確かめて、ほかのスマホやコントローラの Bluetooth を切ってください。';
+var MUCH = 3e6, SPEED = 1e4;   // これより多いバイト数は、約 5 分を越える。1 秒に送れるのは、約 10 KB
 var OLD = 'このとものては、Bluetooth で声を入れられません。';
 
 // state: none (選ぶ前)、opening、on、lost (切れた)、again (つなぎ直している)
 // link: 今のつながり、page: 枠に出ている画面、maker: 重ねた画面を開いた窓、over: 重ねた画面 (録音・文字から声を作る・絵を決める)
 // trying: つないでいる途中の相手、running: 中の画面の、まだ終わらない頼み、act: 聞き返して「はい」のときにすること
-var running = [], act = null, trying = null;
+// held: 続けて入れるファイル { bytes, name }。done: それを全部入れ終えた手の名前。asking: 時間の案内を出す所 (入れてよいか確かめている、書き出している)
+// saving: 書き出す画面が出ている
+// onward: つなぎ直しの途中で「次の手に入れる」を押した
+var running = [], act = null, trying = null, held = null, done = [], asking = false, saving = false, onward = false;
 var state = 'none', changed = 0, device = null, link = null, frame = null, page = null, maker = null, over = null, picking = false, resting = null;
 
 function el(id) { return document.getElementById(id); }
@@ -716,11 +729,12 @@ function show(next, how, far) {
   el('cut').hidden = next !== 'on';
   el('again').hidden = next !== 'lost' && next !== 'again';
   el('again').disabled = next === 'again';
-  el('pick').disabled = next === 'opening';
+  el('pick').disabled = el('letgo').disabled = next === 'opening';
   el('start').hidden = !!frame;
   el('room').hidden = !frame;
   document.body.className = frame ? 'on' : '';
   el('far').hidden = !far;
+  tellHeld();
   el('help').textContent = far ? FAR : '';
   // 隠れた所・押せない所に、キーボードの場所を残さない
   if (at && at !== document.body && at !== el('again') && at.checkVisibility && at.checkVisibility()) return;
@@ -733,7 +747,7 @@ function show(next, how, far) {
 function unused() {
   try { return over && over.contentWindow.unused() ? over.makes : ''; } catch (e) { return ''; }
 }
-// なくなると困るもの: 'saving' (保存の途中)、'voice'・'motion'・'picture' (保存していない声・動き・絵)、'' (ない)
+// なくなると困るもの: 'saving' (保存の途中)、'rest' (ファイルの途中で止まっていて、続きから入れられる)、'voice'・'motion'・'picture' (保存していない声・動き・絵)、'' (ない)
 function risk() {
   var why = '';
   // 一覧には、risk がない。画面を取りに行けなかったときは、触れない
@@ -741,7 +755,14 @@ function risk() {
   return why !== 'saving' && unused() || why;
 }
 var WHAT = { voice: '声', motion: '動き', picture: '絵' };
-function unsaved(why) { return 'まだ保存していない' + WHAT[why] + 'があります。'; }
+// how: なくなるわけ。「切ると」など
+function losing(why, how) {
+  // ファイルを入れている途中。入った分は、もう使える
+  if (why === 'saving' && held) return '入れている途中です。入った分は使えます。' + how + '、残りは入りません。';
+  if (why === 'saving') return '保存の途中です。' + how + '、保存されません。';
+  if (why === 'rest') return 'まだ全部は入っていません。入った分は使えます。' + how + '、続きからは入れられません。';
+  return 'まだ保存していない' + WHAT[why] + 'があります。' + how + '、消えます。';
+}
 function ask(text, no, yes, then) {
   act = then;
   el('ask').textContent = text;
@@ -810,12 +831,39 @@ function choose(next, fail) {
     }).catch(function () {});
   }).then(function () { picking = false; });
 }
-// つながった相手の一覧から始める
+// ---- 続けて入れるファイル ----
+function upto() { return done.length ? done.length + ' 台目まで入りました（' + done.join('、') + '）' : ''; }
+function tellHeld() {
+  el('held').hidden = !held;
+  el('what').textContent = held ? held.name + ' を入れる手を選んでください' : '';
+  el('upto').textContent = upto();
+  // 書き出す量は、読み終わるまで分からない
+  var time = saving && asking ? '中身が多いと、Bluetooth では 10 分以上かかることがあります。' :
+    held && held.bytes.length > MUCH && (!frame || asking) ? '中身が多いので、Bluetooth では約 ' + Math.round(held.bytes.length / SPEED / 60) + ' 分かかります。' : '';
+  var was = el('big').hidden;
+  el('big').hidden = !time;
+  el('big').textContent = time && time + 'Wi-Fi でとものてにつないだ画面からだと、早く終わります。';
+  // 帯が増えて、下の画面がずれる
+  if (frame && was === !!time) rest();
+}
+// bytes が null なら、手放す。中の画面が消えても残るように、写しを持つ
+function keep(bytes, name) {
+  held = bytes && { bytes: new Uint8Array(bytes), name: name };
+  done = [];
+  tellHeld();
+}
+el('letgo').onclick = function () {
+  if (state !== 'none' || calm()) return;
+  keep(null);
+  el('pick').focus();
+};
+
+// つながった相手の一覧から始める。ファイルを持っていれば、それを入れる画面から
 function begin() {
   clear();
   frame = document.createElement('iframe');
   frame.title = '声と動き';
-  frame.src = 'voices.html';
+  frame.src = held ? 'move.html?do=load' : 'voices.html';
   el('room').insertBefore(frame, el('over'));
   rest();
   show('on');
@@ -825,6 +873,7 @@ function clear() {
   answered();
   if (frame) frame.remove();
   frame = page = null;
+  asking = saving = onward = false;
 }
 el('pick').onclick = function () {
   if (picking || state !== 'none' || calm()) return;
@@ -845,6 +894,7 @@ el('pick').onclick = function () {
 
 // 同じ相手へ、一覧を出さずに
 function reopen() {
+  onward = false;
   show('again');
   return open(device).then(function () {
     show('on');
@@ -852,7 +902,7 @@ function reopen() {
     // 開けなかった画面には、残すものがない。読み直す。ほかの画面には、つなぎ直したと知らせる
     if (page.stuck) frame.contentWindow.location.reload();
     else frame.contentWindow.dispatchEvent(new Event('tomonote-back'));
-  }, function () { show('lost', 'つながりませんでした。' + NEAR, true); });
+  }, function () { show('lost', 'つながりませんでした。' + NEAR, true); }).then(function () { if (onward && held) leave(); });
 }
 el('again').onclick = function () { if (state === 'lost' && !picking && !calm()) reopen(); };
 
@@ -874,7 +924,7 @@ el('other').onclick = function () {
   if (state !== 'lost' || picking || calm()) return;
   var why = risk();
   if (!why) return another();
-  ask(unsaved(why) + 'ほかのとものてを選ぶと、消えます。', 'やめる', '選ぶ', another);
+  ask(losing(why, 'ほかのとものてを選ぶと'), 'やめる', '選ぶ', another);
 };
 
 function leave() {
@@ -888,8 +938,8 @@ el('cut').onclick = function () {
   if (state !== 'on' || calm()) return;
   var why = risk();
   if (!why) leave();
-  else if (why === 'saving') ask('保存の途中です。今切ると、保存されません。', '続ける', '切る', leave);
-  else ask(unsaved(why) + '切ると、消えます。', '切らない', '切る', leave);
+  else if (why === 'saving') ask(losing(why, '今切ると'), '続ける', '切る', leave);
+  else ask(losing(why, '切ると'), '切らない', '切る', leave);
 };
 // つながったままだと、とものては、どのスマホの一覧にも出ない。ほかのアプリへ移っただけでは、来ない知らせ
 window.addEventListener('pagehide', function () {
@@ -960,6 +1010,11 @@ function carry(me, o) {
 // 中の画面が、自分の部品を動かす前に呼ぶ。通り道はここにあるので、つなぎ直しても、中の画面は知らなくてよい
 function enter(win) {
   if (page) page.leave();
+  var at = win.location.pathname + win.location.search;
+  asking = saving = /\/move\.html\?do=save$/.test(at);
+  // 入れる画面を離れたら、もう持たない
+  if (held && !/\/move\.html\?do=load$/.test(at)) keep(null);
+  tellHeld();
   var me = page = { stuck: false, look: null, gone: new AbortController() };
   var way = { ask: function (o) { return (o.method === 'GET' && o.path === '/status' ? look : carry)(me, o); } }, open = win.open;
   // 前の画面の頼みが残っていると、長い声を読み終わるまで、次の一覧が出ない
@@ -987,10 +1042,12 @@ function enter(win) {
   };
   // 「戻る」で、保存していない声が消えないように。ブラウザーの「閉じますか」は、出ないスマホがある
   win.document.addEventListener('click', function (e) {
+    // 中の画面が、自分で止めて聞いた
+    if (e.defaultPrevented) return;
     var a = e.target.closest('a[href]'), why = a && risk();
     if (!why) return;
     e.preventDefault();
-    ask(why === 'saving' ? '保存の途中です。今戻ると、保存されません。' : unsaved(why) + '戻ると、消えます。', why === 'saving' ? '続ける' : '戻らない', '戻る', function () {
+    ask(losing(why, why === 'saving' ? '今戻ると' : '戻ると'), why === 'saving' ? '続ける' : '戻らない', '戻る', function () {
       win.onbeforeunload = null;
       win.location.href = a.href;
     });
@@ -1060,7 +1117,26 @@ else if (navigator.bluetooth) {
     enter: enter,
     maker: function () { return maker; },
     // 呼んだ画面が、自分の仕事を終えてから消す
-    recorded: function () { setTimeout(closeOver); }
+    recorded: function () { setTimeout(closeOver); },
+    keep: keep,
+    kept: function () { return held && held.bytes; },
+    // 今の手に、全部入った
+    finished: function () { if (done.indexOf(device.name) < 0) done.push(device.name); },
+    upto: upto,
+    // 今の手を切り、次の相手を選ぶ画面へ。一覧は、ここでは出せない (押した指が要る)
+    next: function () {
+      setTimeout(function () {
+        if (!held || picking) return;
+        if (state !== 'again') return leave();
+        // つないでいる途中では切れない。終わってから進む
+        onward = true;
+        show('again', 'この後、次の手を選ぶ画面に進みます');
+      });
+    },
+    asking: function (on) {
+      asking = on;
+      tellHeld();
+    }
   };
   el('choose').hidden = false;
 } else {

@@ -54,6 +54,11 @@ td:last-child{text-align:right;word-break:break-word}
 .kinds small{margin-top:2px;text-wrap:balance;word-break:auto-phrase;color:#555;font-size:12px;font-weight:normal}
 .kinds [data-kind^=beat] small{word-break:keep-all}
 .kinds button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
+/* move.html の分。あちらは 1 区画いっぱい */
+.move fieldset{border:0;margin:0;padding:0;min-width:0}
+.move #text,.move #msg{white-space:pre-line;overflow-wrap:anywhere}
+.move #msg{position:sticky;bottom:0;background:#f5f5f5;padding:6px;margin:0}
+.move #msg:empty{display:none}
 .ver{text-align:center;color:#757575;font-size:.75em;margin-top:24px}
 @media(max-width:359px){.kinds{gap:4px}.kinds button{font-size:13px}.kinds small{font-size:11px}}
 @media(min-width:700px){body{max-width:640px;font-size:1.1em}}
@@ -233,6 +238,8 @@ function loadCustom() {
       all.ready = d.ready;
       all.left = d.left;
       all.room = d.room;
+      all.free = d.free;
+      all.hand = d.hand;
       // 開いたときに絵を保存できたのなら、後で本体が保存できなくなっても、絵の欄は残す。わけは、送ったときに本体が答える。
       // false は、絵の置き場だけを、今は読めないとき
       all.pics = d.pics && (d.pics_ready || !!CUSTOM && CUSTOM.pics);

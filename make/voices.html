@@ -54,6 +54,11 @@ td:last-child{text-align:right;word-break:break-word}
 .kinds small{margin-top:2px;text-wrap:balance;word-break:auto-phrase;color:#555;font-size:12px;font-weight:normal}
 .kinds [data-kind^=beat] small{word-break:keep-all}
 .kinds button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
+/* move.html の分。あちらは 1 区画いっぱい */
+.move fieldset{border:0;margin:0;padding:0;min-width:0}
+.move #text,.move #msg{white-space:pre-line;overflow-wrap:anywhere}
+.move #msg{position:sticky;bottom:0;background:#f5f5f5;padding:6px;margin:0}
+.move #msg:empty{display:none}
 .ver{text-align:center;color:#757575;font-size:.75em;margin-top:24px}
 @media(max-width:359px){.kinds{gap:4px}.kinds button{font-size:13px}.kinds small{font-size:11px}}
 @media(min-width:700px){body{max-width:640px;font-size:1.1em}}
@@ -68,6 +73,7 @@ td:last-child{text-align:right;word-break:break-word}
 <div class="btns" id="pics" hidden><a class="btn" href="pics.html">絵を入れ替える</a></div>
 <div id="list"></div>
 <p class="note" id="left"></p>
+<div class="btns" id="move" hidden><a class="btn" href="move.html?do=save">全部書き出す</a><a class="btn" href="move.html?do=load">ファイルから入れる</a></div>
 <div class="msg" id="msg">読み込み中...</div>
 <p class="ver">ToMonoTe Ver <span id="ver">-</span></p>
 <script>try { parent.hand.enter(window); } catch (e) { location.replace('index.html'); }</script><script>// tools/make_names_js.py が actions.json から作った。手で直さない
@@ -160,6 +166,8 @@ function loadCustom() {
       all.ready = d.ready;
       all.left = d.left;
       all.room = d.room;
+      all.free = d.free;
+      all.hand = d.hand;
       // 開いたときに絵を保存できたのなら、後で本体が保存できなくなっても、絵の欄は残す。わけは、送ったときに本体が答える。
       // false は、絵の置き場だけを、今は読めないとき
       all.pics = d.pics && (d.pics_ready || !!CUSTOM && CUSTOM.pics);
@@ -593,6 +601,7 @@ function draw(list) {
   el('pics').hidden = list.pics === undefined;
   el('norom').hidden = list.ready;
   el('new').hidden = !list.ready || !list.left;
+  el('move').hidden = !list.ready;
   el('left').textContent = !list.ready ? '' : (list.left ? 'あと ' + list.left + ' 個 作れます。' : 'いっぱいです。新しく作るときは、使わないものを消してください。') +
     (list.length ? '作ったものは、操作パネルやスイッチの番号から選べます。' : '');
   el('list').innerHTML = list.map(function (c) {

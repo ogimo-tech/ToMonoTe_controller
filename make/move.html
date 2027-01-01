@@ -1,0 +1,907 @@
+<!DOCTYPE html><!-- tools/build_make_page.py が作った。手で直さない --><html lang="ja"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>書き出し・読み込み</title><meta name="robots" content="noindex"><style>/* 色と形は v1 と同じ。押す所は高さ 44px 以上 */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font-family:-apple-system,'Helvetica Neue','Hiragino Sans',Arial,sans-serif;max-width:480px;margin:0 auto;padding:16px;background:#f5f5f5;color:#333;line-height:1.5}
+h1{font-size:1.2em;text-align:center;margin:4px 0 12px}
+h2{font-size:1em;color:#555;border-bottom:1px solid #ccc;padding-bottom:4px;margin:22px 0 8px}
+p{margin:8px 0}
+button,.btn{min-height:44px;padding:10px 16px;font-size:1em;border:none;border-radius:6px;background:#4a90e2;color:#fff;cursor:pointer;text-decoration:none;text-align:center;font-family:inherit}
+button:active{background:#357abd}
+.btn.save,button.save{background:#2e8b32}
+button.back,.btn.back{background:#707070}
+button.danger{background:#c62828}
+button.hold{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background-image:linear-gradient(#0006,#0006);background-repeat:no-repeat;background-size:0 100%}
+button.hold.holding{background-size:100% 100%;transition:background-size 2s linear}
+button:disabled{background:#bbb}
+select,input[type=text],input[type=password],input[type=number]{min-height:44px;width:100%;min-width:0;padding:8px;font-size:16px;border-radius:6px;border:1px solid #aaa;background:#fff;color:#333;font-family:inherit}
+select:disabled{background:#eee;color:#999}
+.row{display:flex;align-items:center;gap:8px;margin:8px 0}
+.row>label:first-child{width:3em;text-align:right;color:#555;flex-shrink:0}
+.wide>label:first-child{width:9.5em;text-align:left}
+.row .unit{flex-shrink:0;width:3.2em;color:#555}
+.btns{display:flex;gap:8px;margin-top:16px}
+.btns>*{flex:1;padding:10px 4px;display:flex;align-items:center;justify-content:center}
+.choice{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 10px;margin:6px 0;border:1px solid #ccc;border-radius:6px;background:#fff}
+.choice input{width:22px;height:22px;flex-shrink:0;margin:0}
+.note{color:#666;font-size:.9em}
+.warn{background:#fff3cd;border:1px solid #e0b100;border-radius:6px;padding:10px;font-size:.95em}
+div.warn{margin:8px 0 12px}
+.msg{text-align:center;min-height:1.6em;margin-top:12px;color:#666}
+.msg.bad{color:#b71c1c;font-weight:bold}
+.msg.good{color:#1b6e20;font-weight:bold}
+.card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:4px 12px 12px;margin:14px 0}
+.card h2{margin-top:10px}
+.list a{display:flex;align-items:center;min-height:56px;padding:8px 14px;margin:8px 0;background:#fff;border:1px solid #ccc;border-radius:8px;color:#1a4a8a;text-decoration:none;font-size:1.05em}
+.list small{display:block;color:#666}
+table{width:100%;border-collapse:collapse;font-size:.95em}
+td{padding:7px 4px;border-bottom:1px solid #e3e3e3;vertical-align:top}
+td:last-child{text-align:right;word-break:break-word}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big div{background:#fff;border:3px solid #999;border-radius:8px;padding:8px;text-align:center}
+.big b{display:block;font-size:2.3em;line-height:1.2}
+.big .ok{border-color:#2e8b32}
+.big .ng{border-color:#c62828}
+.dot{width:18px;height:18px;border-radius:50%;border:1px solid #888;flex-shrink:0}
+.file{position:relative;display:flex;align-items:center;justify-content:center}
+.file input{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+.file:focus-within{outline:3px solid #f0a000}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kinds h3{grid-column:1/-1;margin:6px 0 -2px;font-size:15px}
+.kinds button{display:flex;flex-direction:column;min-width:0;padding:6px 0 8px;background:#fff;color:#222;border:2px solid #c5ccd6;border-radius:10px;font-size:15px;font-weight:bold;line-height:1.25}
+.kinds svg{width:100%;height:92px}
+.kinds small{margin-top:2px;text-wrap:balance;word-break:auto-phrase;color:#555;font-size:12px;font-weight:normal}
+.kinds [data-kind^=beat] small{word-break:keep-all}
+.kinds button[aria-pressed=true]{border-color:#2a66c8;background:#e8f0fd}
+/* move.html の分。あちらは 1 区画いっぱい */
+.move fieldset{border:0;margin:0;padding:0;min-width:0}
+.move #text,.move #msg{white-space:pre-line;overflow-wrap:anywhere}
+.move #msg{position:sticky;bottom:0;background:#f5f5f5;padding:6px;margin:0}
+.move #msg:empty{display:none}
+.ver{text-align:center;color:#757575;font-size:.75em;margin-top:24px}
+@media(max-width:359px){.kinds{gap:4px}.kinds button{font-size:13px}.kinds small{font-size:11px}}
+@media(min-width:700px){body{max-width:640px;font-size:1.1em}}
+</style>
+</head><body class="move">
+<h1 id="title">ファイルから入れる</h1>
+<div class="warn" id="broken" hidden><p>画面の一部を読み込めませんでした。このままでは保存できません。</p><div class="btns"><button onclick="location.reload()">もう一度読み込む</button></div></div>
+<p class="note" id="about">書き出したファイルの、声・動き・絵・ボタンの番号を、このとものてに入れます。</p>
+<p class="warn" id="care" hidden>人に渡すときは、声と絵を使ってよいか確かめてください。</p>
+<fieldset id="all">
+<div class="btns" id="next" hidden><button class="save" onclick="parent.hand.next()">同じ中身を次の手に入れる</button></div>
+<div class="btns" id="pick" hidden><div class="btn file">ファイルを選ぶ<input type="file" id="file" aria-label="ファイルを選ぶ"></div></div>
+<div class="card" id="plan" hidden><h2 id="name"></h2><p id="text"></p>
+<label class="choice" id="tick"><input type="checkbox" id="too" checked>ボタンとスイッチの番号も同じにする</label>
+<div class="btns"><button class="save" id="put"></button><button class="back" id="quit">やめる</button></div></div>
+<div class="btns" id="made" hidden><a class="btn save" id="down">ファイルを保存する</a></div>
+<div class="btns" id="redo" hidden><button onclick="save()">もう一度書き出す</button></div>
+</fieldset>
+<p class="note" id="help"></p>
+<div class="btns" id="back"><a class="btn back" href="voices.html">&#8592; 戻る</a></div>
+<div class="warn" id="leave" hidden>まだ全部は入っていません。入った分は使えます。この画面を離れると、続きからは入れられません。<div class="btns"><button id="stay">残る</button><a class="btn back" href="voices.html">離れる</a></div></div>
+<div class="msg" role="status" id="msg"></div>
+<p class="ver">ToMonoTe Ver <span id="ver">-</span></p>
+<script>try { parent.hand.enter(window); } catch (e) { location.replace('index.html'); }</script><script>// どの画面でも使う部品
+// 絵を待つ間に置いたもの (「新しく作る」では、声も入っている)。戻す画面 (#pic) のほかでは、消す
+function forget() { try { sessionStorage.removeItem('tomonote-make'); } catch (e) {} }
+if (location.hash !== '#pic') forget();
+function el(id) { return document.getElementById(id); }
+
+function show(text, kind, id) {
+  var m = el(id || 'msg');
+  m.textContent = text;
+  m.className = 'msg' + (kind ? ' ' + kind : '');
+}
+
+// 追加した声の名前は利用者が決めるので、HTML に入れる前に通す
+function html(text) {
+  return String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+}
+
+// 追加した声の一覧。読めるまでは null
+var CUSTOM = null;
+function trusted(items) {
+  return (Array.isArray(items) ? items : []).filter(function (c) {
+    return c && /^\d{1,3}$/.test(String(c.id)) && +c.id >= 1 && +c.id <= 255;
+  }).map(function (c) {
+    return { id: +c.id, name: String(c.name), rgb: /^[0-9a-f]{6}$/i.test(String(c.rgb)) ? String(c.rgb) : '888888', voice: !!c.voice,
+      pic: Number.isInteger(c.pic) && c.pic > 0 && c.pic <= 0xFFFFFFFF ? c.pic : 0 };
+  });
+}
+function loadCustom() {
+  var all = [];
+  function more(from) {
+    return getJson('/custom.json?from=' + from).then(function (d) {
+      all = all.concat(trusted(d.items));
+      if (d.next > from) return more(d.next);
+      all.ready = d.ready;
+      all.left = d.left;
+      all.room = d.room;
+      all.free = d.free;
+      all.hand = d.hand;
+      // 開いたときに絵を保存できたのなら、後で本体が保存できなくなっても、絵の欄は残す。わけは、送ったときに本体が答える。
+      // false は、絵の置き場だけを、今は読めないとき
+      all.pics = d.pics && (d.pics_ready || !!CUSTOM && CUSTOM.pics);
+      return CUSTOM = all;
+    });
+  }
+  return more(0);
+}
+// 絵を作る部品 (Picture)。CUSTOM.pics のない本体は、これを配らないので、いるときだけ読む
+function loadPicture() {
+  return Promise.resolve();
+}
+// 絵の中の、at 枚目 (0 がいちばん大きい) を、img に出すアドレス
+function jpgUrl(bytes, at) { return URL.createObjectURL(new Blob([Picture.unpack(bytes)[at].jpg], { type: 'image/jpeg' })); }
+// 本体は、一度に少しの頼みしか受けられないので、絵は 1 つずつ読む。urls: 読んだ絵。shownPics: 今の一覧の絵。round: 一覧を描き直したら、前の分をやめるため
+var urls = {}, shownPics = [], round = 0, picLine = Promise.resolve();
+function drawPics(list) {
+  var mine = ++round;
+  shownPics = list;
+  list.forEach(function (c) {
+    var key = c.id + ' ' + c.pic;
+    picLine = picLine.then(function () {
+      if (mine !== round || urls[key]) return;
+      return loadPicture().then(function () { return getBytes('/custom/picture?id=' + c.id); }).then(function (b) { urls[key] = jpgUrl(b, 2); });
+    }).then(function () {
+      if (mine !== round) return;
+      el('pic' + c.id).src = urls[key];
+      el('pic' + c.id).style.visibility = '';
+    })
+      // 場所は残す。押そうとしたボタンが、ずれないように
+      .catch(function () { if (mine === round) el('pic' + c.id).style.visibility = 'hidden'; });
+  });
+}
+// Bluetooth を同じ相手とつなぎ直した知らせ (web/make/shell.html)。切れて読めなかった絵を、読み直す
+addEventListener('tomonote-back', function () { drawPics(shownPics); });
+// 一覧が読めなくても、ほかは使えるように
+function tryCustom() { return loadCustom().catch(function () {}); }
+
+function nameOf(id) {
+  var c = (CUSTOM || []).filter(function (c) { return c.id === +id; })[0];
+  return c ? c.name : NAMES[id] || String(id);
+}
+
+// 番号の選択肢。none があれば「なし」も入れる。max を超える番号は、今入っている分だけ
+function options(selected, none, names, max) {
+  var h = none ? '<option value="0">(なし)</option>' : '', found = none && !selected;
+  function add(n, text) {
+    if (n > max && n !== selected) return;
+    if (n === selected) found = true;
+    h += '<option value="' + n + '"' + (n === selected ? ' selected' : '') + '>' + n + text + '</option>';
+  }
+  for (var n in NAMES) {
+    n = +n;
+    var name = names && names[n] !== undefined ? names[n] : NAMES[n];
+    if (name !== null || n === selected) add(n, ': ' + (name || NAMES[n]));
+  }
+  (CUSTOM || []).forEach(function (c) { add(c.id, ': ' + html(c.name)); });
+  // 消した番号も残す。選択肢にないと、開いて保存しただけで別の番号に変わる
+  if (!found) add(selected, CUSTOM ? ' （ありません）' : '');
+  return h;
+}
+
+function getJson(url) {
+  return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); });
+}
+
+// ファイルの中身。なければ長さ 0。409 (今は読めない) は「ない」と違うので、本体の文で失敗にする
+function getBytes(url) {
+  return fetch(url, { cache: 'no-store' }).then(function (r) {
+    if (r.status !== 409) return r.ok ? r.arrayBuffer() : new ArrayBuffer(0);
+    return r.json().then(function (d) { return d.error; }).catch(function () {}).then(function (why) {
+      throw why && typeof why === 'string' ? why : '今は読めません。少し待って、もう一度開いてください';
+    });
+  }).then(function (b) { return new Uint8Array(b); });
+}
+
+// 変える頼み。答えを画面に出し、うまくいったかどうかを返す
+function send(url, body, id, done) {
+  show('保存中...', '', id);
+  return fetch(url, body === undefined ? {} : {
+    method: 'POST', body: body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    show(d.ok ? done || '保存しました' : d.error || '保存できませんでした', d.ok ? 'good' : 'bad', id);
+    return d.ok;
+  }).catch(function () {
+    show('つながりません。上の「つなぎ直す」を押してから、もう一度試してください', 'bad', id);
+    return false;
+  });
+}
+
+// 送った量が分かるのは XMLHttpRequest だけ。progress には % が来る
+function post(url, bytes, progress) {
+  return new Promise(function (done, fail) {
+    var x = new XMLHttpRequest();
+    x.open('POST', url);
+    x.timeout = 70000;
+    if (progress) x.upload.onprogress = function (e) { progress(Math.floor(e.loaded * 100 / e.total)); };
+    x.onerror = x.ontimeout = x.onabort = fail;
+    x.onload = function () {
+      var d;
+      // null など、形の違う答えも、失敗にする
+      try {
+        d = JSON.parse(x.responseText);
+        d.code = x.status;
+      } catch (e) { return fail(e); }
+      done(d);
+    };
+    x.send(bytes);
+  });
+}
+
+var NET = 'Bluetooth が切れました。とものての近くで、上の「つなぎ直す」を押してから、もう一度押してください。作ったものは、残っています。';
+function say(e, id) { show(typeof e === 'string' ? e : NET, 'bad', id); }
+// 送っている途中の文。声が鳴り終わるまで待たされることがあるので、進まなければ、そう出す
+var slow = null;
+function showSending(text, id) {
+  clearTimeout(slow);
+  show(text, '', id);
+  slow = setTimeout(function () { show('送れるのを待っています。とものての近くにいてください', '', id); }, 5000);
+}
+
+// e は、押した出来事。前に押してから、まだ 0.4 秒たっていない。効かなかった押し方も数えるので、続けて押している間は、ずっと受けない
+// 画面が重いと、処理は遅れる。押した時刻どうしで比べる
+var last = {};
+function soon(what, e) {
+  var gap = e.timeStamp - last[what];
+  last[what] = e.timeStamp;
+  return gap < 400;
+}
+
+// 長く押したときだけ効くボタン。押している間は色が伸び (style.css の 2 秒)、途中で離すと何もしない
+var HOLD_MS = 2000;
+function holdButton(id, msg, act) {
+  var b = el(id), timer = null;
+  function stop() {
+    clearTimeout(timer);
+    timer = null;
+    b.classList.remove('holding');
+  }
+  function start() {
+    if (timer) return;
+    b.classList.add('holding');
+    timer = setTimeout(function () { stop(); act(); }, HOLD_MS);
+  }
+  function early() {
+    if (timer) show('2 秒、押し続けてください', '', msg);
+    stop();
+  }
+  b.classList.add('hold');
+  b.onpointerdown = function (e) { if (e.button === 0) start(); };
+  b.onpointerup = early;
+  b.onpointerleave = b.onpointercancel = b.onblur = stop;
+  b.oncontextmenu = function () { return false; };
+  b.onkeydown = function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (!e.repeat) start();
+  };
+  b.onkeyup = early;
+}
+
+// ---- 絵を決める公開ページとのやりとり ----
+// 使う画面が持つもの: keep() 今のものを置く (stash)、takeArt(絵) 届いた絵を使う、artFor(合言葉) その合言葉が指す番号 (番号のない画面は true。この画面になければ、なし)
+var DIRECT = '192.168.11.1';
+// 絵を決められないわけ
+var ART_OFF = '絵は、今は付けたり替えたりできません。とものての電源を入れ直してから、もう一度開いてください。';
+var ART_WAIT = '絵は、まだ届いていません。絵を選ぶ画面が残っていたら、もう一度「この絵にする」を押してください。なければ、ここで選び直してください。';
+// easels: 開いた絵の画面と、渡した名前と、合言葉と、絵を付ける番号と、もう届いたか (done)
+// lone: 絵の画面を開いている間に、読み直された (スマホは、裏の画面を消すことがある)。どの画面を開いたかは分からないが、届いた絵を受け取る
+var easels = [], lone = location.hash === '#pic';
+// 絵の画面を開いている間の印
+function awaitArt(on) {
+  if (!on) {
+    lone = false;
+    forget();
+  }
+  if (on || location.hash === '#pic') history.replaceState(history.state, '', location.pathname + location.search + (on ? '#pic' : ''));
+}
+// 読み直されても戻せるように置く。入らないときや、使えないブラウザーでは、置かない
+function stash(things) {
+  forget();
+  try { sessionStorage.setItem('tomonote-make', JSON.stringify(things)); } catch (e) {}
+}
+function stashed() { return JSON.parse(sessionStorage.getItem('tomonote-make')); }
+function toText(bytes) { return btoa(Array.from(bytes, function (b) { return String.fromCharCode(b); }).join('')); }
+function fromText(text) { return Uint8Array.from(atob(text), function (c) { return c.charCodeAt(0); }); }
+// 開いた後に変えた分も。スマホが裏の画面を消すときは、その前に、隠れた知らせだけが来る
+document.addEventListener('visibilitychange', function () { if (document.hidden && typeof keep === 'function') keep(); });
+// 公開ページを開いて、その窓を返す。page: その画面の名前、todo: そこですること
+function visit(address, page, todo, id) {
+  // 開く窓には、置いたもの (声) の写しが渡る。消してから開き、置き直す
+  forget();
+  var win = window.open(address);
+  keep();
+  if (win) show(todo + '。開かないときは、スマホがインターネットにつながっているか確かめてください。', '', id);
+  else say(page + 'を開けませんでした。ブラウザーの設定で、新しい画面が止められています。変えてから、もう一度押してください。', id);
+  return win;
+}
+// recorder: 録音の公開ページ。絵を決めるページは、その隣にある
+// key: どのアクションの絵かの合言葉 (半角の英数字と - で 32 文字まで)。絵といっしょに返ってくるので、読み直された後も、取り違えない
+function openArt(recorder, how, name, msg, key) {
+  // 名前と合言葉は # の後ろに。そこなら、公開サーバーに届かない
+  var win = visit(new URL('../picture/', recorder).href + '?from=' + encodeURIComponent(location.origin) + '&how=' + how + '#name=' + encodeURIComponent(name) + '&key=' + key, '絵を選ぶ画面', '絵を選ぶ画面で決めてください', msg);
+  if (!win) return;
+  easels.push({ win: win, name: name, key: key, number: artFor(key) });
+  awaitArt(true);
+  keep();
+}
+// この画面が開いて、絵がまだ届いていない窓の番号。閉じた窓からは、もう届かない
+function awaited() { return easels.filter(function (w) { return !w.done && !w.win.closed; }).map(function (w) { return w.number; }); }
+// 公開ページから、開いた窓から、読める絵が届いたときだけ、受け取ったと答えて takeArt に渡す。答えなければ、絵の画面に絵が残る
+// 合言葉があれば、窓に関係なく、それが指すものへ。なければ (前の絵を決めるページ)、窓で見分ける
+// stray: 受け取らないときに呼ぶもの。合言葉があったかどうかを渡す
+function hearArt(e, recorder, msg, stray) {
+  var home = new URL(recorder).origin, d = e.data;
+  if (e.origin !== home || !d || d.tomonote !== 'picture' || !(d.bytes instanceof ArrayBuffer)) return;
+  var keyed = d.key !== undefined, number = keyed && artFor(d.key);
+  var easel = easels.filter(function (w) { return w.win === e.source && (!keyed || w.key === d.key); })[0];
+  // 前に開いていた画面からの、ほかのアクションの絵を、受け取らないように
+  if (keyed ? !number : !easel && !lone) return stray(keyed);
+  if (!Picture.unpack(d.bytes)) return say('届いた絵を読めませんでした。もう一度選んでください。', msg);
+  e.source.postMessage({ tomonote: 'got' }, home);
+  if (easel) easel.done = true;
+  awaitArt(false);
+  // name: その帯の名前 (分からなければ null)
+  takeArt({ bytes: new Uint8Array(d.bytes), name: easel ? easel.name : null, number: number || easel && easel.number });
+}
+// 帯を name に作り直す
+function reband(bytes, name) {
+  return Picture.rename(bytes, name).catch(function (e) {
+    throw e.form ? 'このブラウザーでは、絵を作れません (JPG の形が違うため)。別のスマホか、パソコンで試してください。' : '絵を作れませんでした。もう一度押すか、絵を選び直してください。';
+  });
+}
+
+// 動かす → 終わるまで見る。前の答えが来てから、次を聞く。答えの遅いときに、聞く頼みがたまると、次に押した頼みが待たされる
+// watching: 何回目に押した分を見ているか。前に押した分の、遅れて来た答えは使わない
+var watching = 0;
+function go(mode) {
+  var mine = ++watching, text;
+  function look() {
+    setTimeout(function () {
+      if (mine !== watching) return;
+      getJson('/status').then(function (s) {
+        if (mine !== watching) return;
+        if (s.mode !== 0) return look();
+        // ほかの知らせ (保存しました など) が出ていれば、消さない
+        if (el('msg').textContent === text) show('完了');
+      }).catch(function () {});
+    }, 300);
+  }
+  fetch('/action?mode=' + mode).then(function (r) { return r.json(); }).then(function (d) {
+    if (mine !== watching) return;
+    if (!d.ok) return show('この番号は使えません', 'bad');
+    show(text = '「' + nameOf(d.mode) + '」 実行中...');
+    look();
+  }).catch(function () { if (mine === watching) show('エラー', 'bad'); });
+}
+
+fetch('/version').then(function (r) { return r.text(); }).then(function (v) {
+  if (el('ver')) el('ver').textContent = v;
+}).catch(function () {});
+</script><script>// 声・動き・絵・ボタンの番号を 1 つのファイルにまとめ、ほどき、入るかを見る部品。形は docs/plans/2026-12-31-move-file.md の「決めたこと」1
+var Move = (function () {
+  var HEAD = 16, MOST = 40, KB = 1024, VOICE_MAX = 200 * KB, BLOCK = 4 * KB;
+  var BAD = 'このファイルは使えません。';
+  var TABLE = [];
+  for (var n = 0; n < 256; n++) {
+    for (var c = n, k = 0; k < 8; k++) c = c & 1 ? c >>> 1 ^ 0xEDB88320 : c >>> 1;
+    TABLE.push(c);
+  }
+
+  function crc32(bytes) {
+    var c = -1;
+    for (var i = 0; i < bytes.length; i++) c = TABLE[(c ^ bytes[i]) & 255] ^ c >>> 8;
+    return ~c >>> 0;
+  }
+
+  function isCustom(id) { return id >= 52 && id <= 56 || id >= 100 && id <= 139; }
+
+  // 自分の声を鳴らす動きなのに、声がない。本体は、このアクションを断る (library.cpp の usesOwnVoice)。
+  // 歩は 44 バイト目から 12 バイトずつで、音はその 10 バイト目。終わりの 2 バイトは CRC
+  function lostVoice(c) {
+    for (var at = 54; !(c.voice && c.voice.length) && at < c.action.length - 2; at += 12) if (c.action[at] === c.id) return true;
+    return false;
+  }
+
+  function write(file) {
+    var parts = [];
+    function add(bytes) {
+      parts.push(bytes);
+      return [bytes.length, crc32(bytes)];
+    }
+    file.items.forEach(function (c) {
+      if (lostVoice(c)) throw '「' + c.name + '」の声が読めないので、書き出せません。「直す」で声を入れ直すか、消してから、もう一度押してください。';
+    });
+    var index = new TextEncoder().encode(JSON.stringify({
+      made: file.made,
+      items: file.items.map(function (c) { return { id: c.id, name: c.name, action: add(c.action), voice: c.voice && add(c.voice) }; }),
+      pics: file.pics.map(function (p) { var sum = add(p.bytes); return { id: p.id, len: sum[0], crc: sum[1] }; }),
+      assign: file.assign
+    }));
+    var at = HEAD + index.length;
+    var out = new Uint8Array(parts.reduce(function (sum, b) { return sum + b.length; }, at)), d = new DataView(out.buffer);
+    out.set([84, 78, 77, 86, 1]);
+    d.setUint32(8, index.length, true);
+    d.setUint32(12, crc32(index), true);
+    out.set(index, HEAD);
+    parts.forEach(function (b) { out.set(b, at); at += b.length; });
+    // 後で「使えません」と言われるファイルを、渡さない
+    read(out);
+    return out;
+  }
+
+  // 投げるのは、いつも画面に出せる文
+  function pack(file) {
+    try { return write(file); } catch (e) { throw typeof e === 'string' && e !== BAD ? e : '書き出せませんでした。'; }
+  }
+
+  function must(ok) { if (!ok) throw BAD; }
+  function whole(v, low, high) {
+    must(typeof v === 'number' && v % 1 === 0 && v >= low && v <= high);
+    return v;
+  }
+  function list(v, count) {
+    must(Array.isArray(v) && (!count || v.length === count));
+    return v;
+  }
+  function numbers(v, count) { return list(v, count).map(function (id) { return whole(id, 0, 255); }); }
+
+  function read(bytes) {
+    var d = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), at = HEAD;
+    // 初めの 8 バイト: 'TNMV'、版 1、0 が 3 つ
+    must(d.getUint32(0) === 0x544E4D56 && d.getUint32(4) === 0x01000000);
+    function take(size, low, high, crc) {
+      var part = bytes.subarray(at, at += whole(size, low, high));
+      must(at <= bytes.length && crc32(part) === crc);
+      return part;
+    }
+    function once(rows, make) {
+      var seen = {};
+      return list(rows).map(function (c) {
+        must(!seen[whole(c.id, 1, 139)]);
+        seen[c.id] = 1;
+        return make(c);
+      });
+    }
+    var x = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(take(d.getUint32(8, true), 0, bytes.length, d.getUint32(12, true)))), a = x.assign;
+    must(typeof x.made === 'string' && /^\d{4}-\d\d-\d\d$/.test(x.made) && list(x.pics).length <= MOST);
+    var file = {
+      made: x.made,
+      items: once(x.items, function (c) {
+        must(isCustom(c.id) && typeof c.name === 'string' && c.name && c.name.length <= 24);
+        // 430 は brain::CUSTOM_MAX
+        var item = { id: c.id, name: c.name, action: take(list(c.action)[0], 1, 430, c.action[1]), voice: c.voice === null ? null : take(list(c.voice)[0], 1, VOICE_MAX, c.voice[1]) };
+        must(!lostVoice(item));
+        return item;
+      }),
+      pics: once(x.pics, function (p) {
+        must(p.id <= 51 || isCustom(p.id));
+        return { id: p.id, bytes: take(p.len, 32, 40 * KB, p.crc) };
+      }),
+      assign: a === null ? null : { panel: numbers(a.panel, 9), sw: list(a.sw, 4).map(function (s) {
+        must(typeof s.sel === 'boolean');
+        return { sel: s.sel, a: numbers(s.a, 7) };
+      }) }
+    };
+    must(at === bytes.length);
+    return file;
+  }
+
+  function unpack(bytes) {
+    try { return read(bytes); } catch (e) { throw BAD; }
+  }
+
+  // held: 手にあるアクション、drawn: 手にある絵、mine: ファイルのアクション、art: ファイルの絵のうち、入れられるもの。どれも番号から引く
+  function look(file, now) {
+    var v = { held: {}, drawn: {}, mine: {}, art: {} };
+    now.items.forEach(function (c) { v.held[c.id] = c; if (c.pic) v.drawn[c.id] = 1; });
+    now.pics.forEach(function (p) { v.drawn[p[0]] = 1; });
+    file.items.forEach(function (c) { v.mine[c.id] = c; });
+    // アクションのない番号の絵は、本体が断る
+    file.pics.forEach(function (p) { if (p.id <= 51 || v.held[p.id] || v.mine[p.id]) v.art[p.id] = p.bytes; });
+    return v;
+  }
+
+  function steps(file, now) {
+    var v = look(file, now), out = [];
+    function add(kind, id, bytes) { if (bytes) out.push({ kind: kind, id: id, bytes: bytes }); }
+    // 上書きするアクションが、ファイルでは絵なしなら、手の絵も消す
+    function wipes(c) { return v.held[c.id] && v.drawn[c.id] && !v.art[c.id]; }
+    // 消すものから。いっぱいの手で先に足すと、途中で 41 個目になって断られる
+    file.items.filter(wipes).concat(file.items.filter(function (c) { return !wipes(c); })).forEach(function (c) {
+      add('voice', c.id, c.voice);
+      add('action', c.id, c.action);
+      add('picture', c.id, wipes(c) ? new Uint8Array(0) : v.art[c.id]);
+    });
+    file.pics.forEach(function (p) { if (!v.mine[p.id]) add('picture', p.id, v.art[p.id]); });
+    return out;
+  }
+
+  // over の名前は、手にある方 (なくなるもの)。voices・pics は、入れる数
+  function plan(file, now) {
+    var v = look(file, now), voices = 0, art = 0, need = 0, spare = 0, why = '';
+    var fresh = file.items.filter(function (c) { return !v.held[c.id]; });
+    // 多すぎる数。0 以下なら入る
+    var limit = now.most === undefined ? MOST : now.most, actions = now.items.concat(fresh).filter(function (c) { return c.id >= 100; }).length - limit, pics = Object.keys(v.drawn).length - limit;
+    steps(file, now).forEach(function (s) {
+      var picture = s.kind === 'picture', held = v.held[s.id], size = Math.ceil(s.bytes.length / BLOCK) * BLOCK;
+      // 手のアクションに自分の声がなければ、声は新しく増える分
+      var old = picture ? v.drawn[s.id] : held && (s.kind !== 'voice' || held.voice !== false);
+      if (s.kind === 'voice') voices++;
+      if (picture && size) art++;
+      if (picture) pics += size ? old ? 0 : 1 : -1;
+      // 上書きする前のものは、新しいものを書いた後に消える。その間の分に、いちばん大きい 1 個を見ておく
+      if (old) spare = Math.max(spare, size); else need += size;
+    });
+    // free のない前の本体の room は、声 1 個の上限で止まる。そこまであれば、残りは分からないので断らない
+    need += spare - (typeof now.free === 'number' ? now.free : now.room < VOICE_MAX ? now.room : Infinity);
+    if (actions > 0) why = 'アクションが ' + actions + ' 個 多すぎます。';
+    else if (pics > 0) why = '絵が ' + pics + ' 個 多すぎます。';
+    else if (need > 0) why = 'ROM の空きが ' + Math.ceil(need / KB) + ' KB 足りません。';
+    return {
+      add: fresh.map(function (c) { return c.id; }),
+      over: now.items.filter(function (c) { return v.mine[c.id]; }).map(function (c) { return { id: c.id, name: c.name }; }),
+      voices: voices, pics: art, error: why && why + '使わないものを消してください。'
+    };
+  }
+
+  // m・s は /saveassign に渡す形。where は { panel: 0〜8 } か { sw: 0〜3, step: 0〜6 }。ファイルに割り当てがないか、本体に口がなければ null
+  function assign(file, now) {
+    var v = look(file, now), a = file.assign, mine = now.assign, m = '', s = '', kept = [];
+    function put(id, old, none, where) {
+      if (!(id >= 1 && id <= 51 || none && !id || v.held[id] || v.mine[id])) {
+        kept.push({ where: where, id: id });
+        id = old;
+      }
+      m += ('00' + id).slice(-3);
+    }
+    if (!a || !mine) return null;
+    a.panel.forEach(function (id, i) { put(id, mine.panel[i], false, { panel: i }); });
+    a.sw.forEach(function (w, k) {
+      s += w.sel ? 1 : 0;
+      w.a.forEach(function (id, i) { put(id, mine.sw[k].a[i], true, { sw: k, step: i }); });
+    });
+    return { m: m, s: s, kept: kept };
+  }
+
+  // /assign.json の答え。ほかの形 (口のない前の本体が断る文など) なら null
+  function shaped(a) {
+    return a && Array.isArray(a.panel) && a.panel.length === 9 && Array.isArray(a.sw) && a.sw.length === 4 &&
+      a.sw.every(function (s) { return s && Array.isArray(s.a) && s.a.length === 7; }) ? a : null;
+  }
+
+  // 確かめてもらったとき (was) と同じ手で、ほかの画面が変えていないか。手のアドレスは、どれも同じなので、hand で見分ける。
+  // begun: 送り始めた後。at の前までと、返事のなかった at の分は、変わっていてよい
+  function same(file, was, now, todo, at, begun) {
+    var ours = {};
+    if (!was || was.hand !== now.hand) return false;
+    function rest(n) {
+      return JSON.stringify([n.items.filter(function (c) { return !ours[c.id]; }), n.pics.filter(function (p) { return !ours[p[0]]; }), !n.assign]);
+    }
+    if (begun) todo.slice(0, at + 1).forEach(function (s) { ours[s.id] = 1; });
+    return rest(now) === rest(was) && (begun || !plan(file, now).error) && todo.slice(0, at).every(function (s) {
+      return s.kind !== 'action' || now.items.some(function (c) { return c.id === s.id; });
+    });
+  }
+
+  // スマホの時計の、その土地の日付
+  function today(day) { return new Date(day - day.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
+  function title(file) { return 'とものて_' + file.made.replace(/-/g, ''); }
+
+  // ---- 画面に出す文 ----
+  // 確かめの画面。given: 選んだファイル、file: そのうち、この本体に入れる分、p: plan の答え
+  function summary(given, file, now, p) {
+    var v = look(file, now), art = Object.keys(v.art).filter(function (id) { return !v.mine[id]; }).length;
+    var lost = given.pics.length && !file.pics.length, lines = [];
+    if (file.items.length) lines.push(file.items.length + ' 個（声 ' + p.voices + '・絵 ' + p.pics + '）');
+    if (p.add.length) lines.push('・新しく入る ' + p.add.length + ' 個');
+    if (p.over.length) lines.push('・上書きする ' + p.over.length + ' 個（' + p.over.map(function (c) { return c.id + ' ' + c.name; }).join('、') + '）');
+    if (art) lines.push('・絵だけ替える ' + art + ' 個');
+    if (lost) lines.push('この本体では絵を使えないので、' + (file.items.length ? '声と動きだけを入れます。' : '絵は入れません。'));
+    return lines.join('\n') || '声・動き・絵は入っていません。';
+  }
+
+  // from から送り始めて、spent 秒で、at の前までと、at の more バイトを送ったとき
+  function progress(todo, from, at, more, spent) {
+    // 頼み 1 つの手間を、2KB と同じに見る
+    function size(list) { return list.reduce(function (sum, s) { return sum + s.bytes.length + 2 * KB; }, 0); }
+    function count(list) { return list.filter(function (s, i) { return !i || list[i - 1].id !== s.id; }).length; }
+    var sent = size(todo.slice(from, at)) + more, left = (size(todo.slice(at)) - more) / sent * spent;
+    return count(todo) + ' 個のうち ' + count(todo.slice(0, at + 1)) + ' 個目' +
+      (spent < 3 || !sent ? '' : '　あと 約 ' + (left > 50 ? Math.ceil(left / 60) + ' 分' : Math.ceil(left / 10) * 10 + ' 秒'));
+  }
+
+  // なぜ、もう一度確かめてもらうか。was がなければ、続きにできない前の本体
+  function changed(was, now) { return !was ? '' : was.hand !== now.hand ? 'さっきとは別のとものてにつながっています。' : '本体の中身が変わりました。'; }
+
+  // 終わりの文。kept: 替えられなかったボタン (assign の答え)、skipped: 入れられなかった絵の番号。「押したらすぐ」のスイッチが使うのは、1 番目だけ
+  function result(file, kept, skipped) {
+    return (skipped.length ? '入りました。' + skipped.join('、') + ' 番の絵は、アクションが消えていたので、入れられませんでした。' : '全部入りました。') + kept.filter(function (k) { return !k.where.step || file.assign.sw[k.where.sw].sel; }).map(function (k) {
+      var w = k.where;
+      return '\n' + (w.sw === undefined ? w.panel + 1 + ' 番目のボタン' : 'スイッチ ' + (w.sw + 1) + ' の ' + (w.step + 1) + ' 番目') + 'は、番号 ' + k.id + ' がないので、そのままです。';
+    }).join('');
+  }
+
+  return { pack: pack, unpack: unpack, plan: plan, steps: steps, assign: assign, shaped: shaped, same: same, today: today, title: title, summary: summary, progress: progress, changed: changed, result: result };
+})();
+
+if (typeof module !== 'undefined') module.exports = Move;
+</script>
+<script>
+var SAVE = location.search === '?do=save', WAIT = 2000, TRIES = 15;
+// given: 選んだファイル、file: そのうち、この本体に入れられる分、was: 確かめてもらったときの本体の中身
+// todo: 送るもの、at: 次に送る所、begun: 送り始めて、まだ終わっていない、voice: 送った声の番号、skipped: 付ける相手がなかった絵の番号
+var given, file, was, todo = [], at = 0, begun = false, voice = 0, skipped;
+
+function fail(e) { show(typeof e === 'string' ? e : 'つながりません。とものての近くで、上に「つなぎ直す」が出ていたら押してから、もう一度押してください。', 'bad'); }
+// 本体の今の中身
+function look() {
+  return loadCustom().then(function (list) {
+    if (!list.ready) throw '追加用の ROM が読めないので、今は使えません。とものての電源を入れ直してください。';
+    if (list.pics === false) throw ART_OFF;
+    return (list.pics ? getJson('/pics.json') : Promise.resolve({ ready: true, pics: [] })).then(function (p) {
+      if (!p.ready) throw ART_OFF;
+      // 口のない前の本体は、はじめの画面か、断る文を返す。つながらないのとは分ける
+      return getJson('/assign.json').catch(function (e) { if (e.name !== 'SyntaxError') throw e; }).then(function (a) {
+        return { items: list, pics: p.pics, most: p.most, room: list.room, free: list.free, hand: list.hand, assign: Move.shaped(a), old: !list.pics };
+      });
+    });
+  });
+}
+// 「待って」と断られたら、待ってもう一度。いっぱいなどは、待っても同じ
+function patient(ask, left) {
+  return ask().catch(function (e) {
+    if (typeof e !== 'string' || e.indexOf('待って') < 0 || !left) throw e;
+    clearTimeout(slow);
+    show('声か、ほかの保存が終わるのを待っています...');
+    return new Promise(function (done) { setTimeout(done, WAIT); }).then(function () { return patient(ask, left - 1); });
+  });
+}
+function lock(on) { el('all').disabled = on; }
+
+// ---- 書き出す ----
+function save() {
+  var out = { items: [], pics: [] }, ids, before;
+  function all(n) { return JSON.stringify([n.hand, n.items, n.pics, n.assign]); }
+  function get(kind, id) { return patient(function () { return getBytes('/custom/' + kind + '?id=' + id); }, TRIES); }
+  function read(k) {
+    var id = ids[k], c = before.items[k], item;
+    if (k === ids.length) return;
+    show(ids.length + ' 個のうち ' + (k + 1) + ' 個目');
+    return (c ? get('action', id).then(function (b) {
+      out.items.push(item = { id: id, name: c.name, action: b, voice: null });
+      return c.voice && get('voice', id).then(function (b) { item.voice = b; });
+    }) : Promise.resolve()).then(function () {
+      return before.pics.some(function (p) { return p[0] === id; }) && get('picture', id).then(function (b) { out.pics.push({ id: id, bytes: b }); });
+    }).then(function () { return read(k + 1); });
+  }
+  lock(true);
+  el('redo').hidden = true;
+  parent.hand.asking(true);
+  show('読み込み中...');
+  look().then(function (n) {
+    before = n;
+    ids = n.items.map(function (c) { return c.id; });
+    n.pics.forEach(function (p) { if (ids.indexOf(p[0]) < 0) ids.push(p[0]); });
+    if (!ids.length && !n.assign) throw 'まだ何もありません。';
+    return read(0);
+  }).then(look).then(function (n) {
+    if (all(n) !== all(before)) throw '書き出している間に、中身が変わりました。もう一度書き出してください。';
+    out.assign = n.assign;
+    out.made = Move.today(new Date());
+    el('down').href = URL.createObjectURL(new Blob([Move.pack(out)], { type: 'application/octet-stream' }));
+    el('down').download = Move.title(out) + '.tomonote';
+    el('made').hidden = false;
+    parent.hand.asking(false);
+    lock(false);
+    el('down').click();
+    show('できました。保存が始まらないときは、「ファイルを保存する」を押してください。', 'good');
+  }).catch(function (e) {
+    lock(false);
+    el('redo').hidden = false;
+    fail(e);
+  });
+}
+
+// ---- 入れる ----
+// 初めて選んだとき (picked) も、外側から受け取ったときも、全部確かめてから、確かめの画面を出す
+function take(bytes, picked) {
+  try { given = Move.unpack(bytes); } catch (e) {
+    // 違うファイルを選んだだけなら、前のファイルを持ったまま
+    if (!picked) parent.hand.keep(null);
+    throw e;
+  }
+  el('next').hidden = true;
+  if (picked) parent.hand.keep(bytes, Move.title(given));
+  return look().catch(function (e) {
+    // つなぎ直すと、この画面が読み直され、持っているファイルから始まる
+    if (typeof e !== 'string') throw stuck('つながりません。上の「つなぎ直す」を押してください');
+    // この手には入らなくても、次へ行けるように
+    el('next').hidden = !parent.hand.upto();
+    throw e;
+  }).then(check);
+}
+el('file').onchange = function () {
+  var f = this.files[0], r = new FileReader();
+  if (!f) return;
+  // 同じファイルを選び直しても、知らせが来るように
+  this.value = '';
+  lock(true);
+  show('読み込み中...');
+  new Promise(function (done, lost) {
+    r.onload = done;
+    r.onerror = function () { lost('ファイルを読めませんでした。もう一度選んでください。'); };
+    // 本物は 11 MB まで。長い動画を選んでも、スマホが止まらないように
+    r.readAsArrayBuffer(f.slice(0, 2e7));
+  }).then(function () {
+    return take(new Uint8Array(r.result), true);
+  }).catch(fail).then(function () { lock(false); });
+};
+// 確かめる所を出す (on) か、選ぶ所に戻す
+function card(on) {
+  parent.hand.asking(false);
+  el('plan').hidden = !on;
+  el('pick').hidden = on;
+  leaving(false);
+}
+// 送る前に、何が変わるかを見せる
+function check(n) {
+  file = { made: given.made, items: given.items, pics: n.old ? [] : given.pics, assign: given.assign };
+  var p = Move.plan(file, n);
+  was = n;
+  todo = Move.steps(file, n);
+  at = 0;
+  begun = false;
+  skipped = [];
+  el('name').textContent = Move.title(file);
+  el('text').textContent = Move.summary(given, file, n, p);
+  el('tick').hidden = !file.assign || !n.assign;
+  el('put').hidden = !!p.error;
+  el('put').textContent = '入れる';
+  card(true);
+  parent.hand.asking(!p.error);
+  show(p.error, 'bad');
+  return p.error;
+}
+el('put').onclick = function () {
+  if (!todo.length && !ticked()) return fail('入れるものがありません。');
+  leaving(false);
+  lock(true);
+  show('確かめています...');
+  look().then(function (n) {
+    if (!Move.same(file, was, n, todo, at, begun)) {
+      return show(Move.changed(was, n) + (check(n) || 'もう一度確かめてください。'), 'bad');
+    }
+    parent.hand.asking(false);
+    begun = true;
+    voice = 0;
+    return sendRest().then(function (kept) {
+      begun = false;
+      card(false);
+      var artless = given.pics.length && !file.pics.length, whole = !skipped.length && !artless, text = Move.result(file, kept, skipped);
+      if (artless) text = text.replace('全部入りました。', '絵のほかは入りました。この本体では絵を使えないので、絵は入っていません。');
+      if (whole) parent.hand.finished();
+      if (todo.some(function (s) { return s.kind === 'picture' && s.bytes.length && skipped.indexOf(s.id) < 0; })) text += '\n絵は、この画面ではなく、とものて本体の「コントローラ」の画面で「保存」を押すと、液晶に出ます。';
+      show(text + (whole ? '\n' + parent.hand.upto() : ''), whole ? 'good' : 'bad');
+      el('next').hidden = false;
+    });
+  }).catch(function (e) {
+    if (begun && was.hand) el('put').textContent = '続きから入れる';
+    // どの手か言わない前の本体では、続きが同じ手か分からない。初めから確かめてもらう
+    else if (begun) begun = was = null;
+    fail(e);
+  }).then(function () {
+    clearTimeout(slow);
+    lock(false);
+  });
+};
+el('quit').onclick = function () {
+  show(begun ? 'やめました。ここまでに入ったものは、使えます。' : '');
+  begun = false;
+  card(false);
+  if (parent.hand.upto()) el('next').hidden = false;
+  else parent.hand.keep(null);
+};
+function put(url, bytes, progress) {
+  return patient(function () {
+    return post(url, bytes, progress).then(function (d) {
+      if (!d.ok) throw d.code === 404 ? d : d.error;
+      return d;
+    });
+  }, TRIES);
+}
+// 残りを送り、替えられなかったボタン (Move.assign の kept) を返す
+function sendRest() {
+  var start = Date.now(), from = at, again = false;
+  function tell(more) { showSending(Move.progress(todo, from, at, more, (Date.now() - start) / 1000), 'msg'); }
+  function next() {
+    var s = todo[at];
+    if (!s) return numbers();
+    tell(0);
+    return put('/custom/' + s.kind + '?id=' + s.id + (s.kind === 'action' ? '&voice=' + voice : ''), s.bytes, function (percent) { tell(s.bytes.length * percent / 100); }).then(function (d) {
+      voice = s.kind === 'voice' ? d.voice : 0;
+      at++;
+      return next();
+    }, function (e) {
+      // 動きの来ない声は、本体が捨てる。続きは、声から
+      if (s.kind === 'action' && voice) at--;
+      if (!e || e.code !== 404) throw e;
+      // 声が捨てられたか、ほかの画面がアクションを消した。その番号の初めから、1 回だけ送り直す
+      while (at && todo[at - 1].id === s.id) at--;
+      // 絵だけの番号なら、付ける相手がもうない。標準の番号なら、いつもあるはず
+      if (todo[at].kind === 'picture' && s.id > 51) skipped.push(todo[at++].id);
+      else if (again || s.id < 52) throw e.error;
+      else again = true;
+      voice = 0;
+      return next();
+    });
+  }
+  return next();
+}
+function ticked() { return !el('tick').hidden && el('too').checked; }
+function numbers() {
+  if (ticked()) showSending('ボタンとスイッチの番号を入れています', 'msg');
+  return look().then(function (n) {
+    var a = ticked() && Move.assign(file, n);
+    // 送っている間に別の手につながったら、「続きから」で気づく
+    if (n.hand !== was.hand || a === null) throw 0;
+    return a ? put('/saveassign?m=' + a.m + '&s=' + a.s, '').then(function () { return a.kept; }) : [];
+  });
+}
+// rest: 止まっている。離れると、どこまで入れたかが分からなくなる
+function risk() { return !begun ? '' : el('all').disabled ? 'saving' : 'rest'; }
+function leaving(on) {
+  el('leave').hidden = !on;
+  el('back').hidden = on;
+}
+el('back').onclick = function (e) {
+  if (risk() !== 'rest') return;
+  e.preventDefault();
+  leaving(true);
+  el('stay').focus();
+};
+el('stay').onclick = function () { leaving(false); };
+// もう聞いたので、ブラウザーには聞かせない
+el('leave').querySelector('a').onclick = function () { begun = false; };
+window.onbeforeunload = function (e) {
+  if (!risk()) return;
+  e.preventDefault();
+  return e.returnValue = '保存の途中です';
+};
+
+el('help').textContent = (SAVE ? '保存できない' : 'ファイルを選べない') + 'ときは、Android のスマホかパソコンの Chrome で、このページを開いてください。';
+// 外側だけ、スマホが覚えていた前のものが出ることがある。1 回だけ読み直す
+function outerReady() {
+  if (!parent.hand.keep || !parent.hand.asking) return false;
+  try { sessionStorage.removeItem('tomonote-outer'); } catch (e) {}
+  return true;
+}
+function oldOuter() {
+  var again = true;
+  // 印を付けられなければ、読み直さない。いつまでも繰り返さないように
+  try {
+    again = !!sessionStorage.getItem('tomonote-outer');
+    sessionStorage.setItem('tomonote-outer', '1');
+  } catch (e) { again = true; }
+  el('all').hidden = el('about').hidden = el('help').hidden = true;
+  if (again) show('このページが、前のもののままです。ブラウザーでこのページを閉じて、もう一度開いてください。', 'bad');
+  else parent.location.reload();
+}
+if (!outerReady()) oldOuter();
+else if (SAVE) {
+  document.title = el('title').textContent = '全部書き出す';
+  el('about').textContent = '足した声・動き・絵と、ボタンの番号を、1 つのファイルにします。';
+  el('care').hidden = false;
+  save();
+} else {
+  card(false);
+  if (parent.hand.kept()) {
+    lock(true);
+    show('読み込み中...');
+    Promise.resolve().then(function () { return take(new Uint8Array(parent.hand.kept())); }).catch(fail).then(function () { lock(false); });
+  }
+}
+</script></body></html>
